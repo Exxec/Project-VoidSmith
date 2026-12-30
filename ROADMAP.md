@@ -289,7 +289,7 @@ generator's conservative ones, cheapest first; ranking and refining them is Brid
 it knows it and a role gives a variant of it (RC8-54), and a role naming an undefined variant stops loading (RC8-46).
 
 Open, found on the way:
-- A weapon with a blank flux cell (most missiles) makes the vent rule give up, so such a fit has no vents or capacitors.
+- A weapon with a blank flux cell made the vent rule give up, so such a fit had no vents or capacitors (done 2026-12-30: `core/weapon_flux.py`).
 - Cheapest first picks weapons worth 0 or 1 ordnance points when no faction list narrows the choice.
 - The tables of what hull mods do are looked up by the ship's source mod, so a mod ship's scores leave them out. Legality does not use them.
 - Whether a hull mod's own script accepts the ship is not judged; the result says so.

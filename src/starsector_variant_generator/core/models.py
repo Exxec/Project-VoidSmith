@@ -124,6 +124,8 @@ class Weapon(Entity):
     # weapon_data.csv labels these columns "energy/shot" and "energy/second"
     # regardless of the weapon's mount_type (BALLISTIC weapons still cost
     # flux); verified against a live scan, see docs/ROADMAP.md Tier 2.1.
+    # Per second the file has a figure for beams only; the scanner works the
+    # others out as the game does (core/weapon_flux.py).
     flux_per_shot: float | None = None
     flux_per_second: float | None = None
 
