@@ -300,4 +300,5 @@ S0-S4 are built. Open, in order:
 `balance-propose` (`analysis/balance_fit.py`) reads BridgeForge's balance records and proposes; it never tunes. Built: a rising or falling fit with
 its uncertainty from repeated battles, a refusal when too little was repeated, the next battle to play, and people's verdicts against the
 target file's bounds, carried over from other subjects as a labelled first guess. Tested on invented data with a known answer
-(`tests/test_balance_fit.py`). Open: its first real proposal, which needs repeated battles; none of the recorded ones was repeated.
+(`tests/test_balance_fit.py`). (e) `--scenario` writes the next battles as a scenario
+BridgeForge plays (`analysis/balance_scenario.py`, `tests/test_balance_scenario.py`). Open: its first real proposal, which needs repeated battles; none of the recorded ones was repeated.

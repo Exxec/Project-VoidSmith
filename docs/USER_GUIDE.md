@@ -319,6 +319,11 @@ strongest decides its rating, as in BridgeForge.
   ones that look wrong. With no verdict on this subject, those on other subjects serve as a first guess, and the output says so.
 - `--json` prints it all; `--output-dir generated` also writes `balance/<record>.proposal.json` there (it names mods: keep it local).
 
+- `--scenario TEMPLATE --scenario-output FILE` writes the next battles as a `battle-scenario` BridgeForge can check and play. The template is
+  such a scenario with `{NAME}` (for `--vary limit`: `{limit}`) where the number belongs, in the setting's values and for example its
+  `adapter_value`; its first setting stays the one the others are compared with. The targets must tell battles apart by `fleet`. More than
+  `--max-battles` (default 60) is refused. Nothing is started: a person plays it and approves any change of numbers.
+
 Exit code: 0 every group has a proposal of at least 95%; 3 more battles are needed; 1 the goal is out of reach of the played values, or the
 share goes up and down; 2 unusable input. It changes no mod, no target file and no heuristic.
 
