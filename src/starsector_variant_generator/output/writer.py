@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -101,6 +102,8 @@ def write_variant(variant: Variant, registry: Registry, output_dir: Path) -> Pat
     assessment = validate_variant(variant, registry)
     if assessment.result != LegalityResult.LEGAL:
         raise ValueError(f"Refusing export: candidate legality is {assessment.result}.")
+    if not variant.id or re.search(r'[<>:"/\\|?*\x00-\x1f]', variant.id):
+        raise ValueError(f"Refusing export: the variant id {variant.id!r} is not usable as a file name.")
     path = output_dir / f"{variant.id}.variant"
     _write_text_if_same_or_missing(path, json.dumps(variant_payload(variant, registry), indent=2))
     return path

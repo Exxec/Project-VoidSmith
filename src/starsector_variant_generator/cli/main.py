@@ -237,7 +237,7 @@ def main() -> int:
         return calibration_commands.run(args, parser)
     if args.command == balance_commands.COMMAND:
         return balance_commands.run(args, parser)
-    if args.command == gene_commands.COMMAND:
+    if args.command in gene_commands.COMMANDS:
         return gene_commands.run(args, parser)
     if args.command in automation_commands.COMMANDS:
         return automation_commands.run(args, parser)

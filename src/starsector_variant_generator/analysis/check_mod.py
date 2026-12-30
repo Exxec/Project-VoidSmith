@@ -20,6 +20,7 @@ from starsector_variant_generator.analysis.parse_diagnostics import locate_parse
 from starsector_variant_generator.analysis.validate_all import RUNTIME_SEVERITY, validate_all
 from starsector_variant_generator.core.models import Entity, ScanResult
 from starsector_variant_generator.core.registry import Registry
+from starsector_variant_generator.core.scanner import name_faction_patches
 
 SCHEMA_VERSION = "check-mod-0.1"
 CONTEXTS = ("core", "enabled")
@@ -44,11 +45,13 @@ def restrict_to_mod(scan: ScanResult, mod_root: Path, context: str) -> ScanResul
         return [e for e in getattr(scan, kind) if _under(e, root) or context == "enabled" or e.source_mod == "core"]
 
     mods = [mod for mod in scan.mods if context == "enabled" or mod.mod_id == "core" or mod.path.resolve() == root]
-    return ScanResult(
+    kept = ScanResult(
         mods=mods, hulls=keep("hulls"), weapons=keep("weapons"), fighters=keep("fighters"), hullmods=keep("hullmods"),
         variants=keep("variants"), factions=keep("factions"), warnings=list(scan.warnings), errors=list(scan.errors),
         skipped_entities=list(scan.skipped_entities),
     )
+    name_faction_patches(kept)  # a mod left out must not name the factions of those kept
+    return kept
 
 
 def check_mod(scan: ScanResult, mod_root: Path, *, mod_id: str | None, mod_name: str | None, context: str = "core") -> dict[str, Any]:
