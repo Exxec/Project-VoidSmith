@@ -17,8 +17,9 @@ from starsector_variant_generator.core.knowledge_packs import load_knowledge_pac
 from starsector_variant_generator.core.models import Faction, Hull, ScanResult, Variant
 from starsector_variant_generator.core.registry import Registry
 from starsector_variant_generator.core.scanner import Scanner, name_faction_patches
-from starsector_variant_generator.generation.gene_variants import known_ids
+from starsector_variant_generator.generation.gene_variants import host_errors, known_ids
 from starsector_variant_generator.output.writer import write_variant
+from starsector_variant_generator.validation.legality import validate_variant
 from tests.link_support import make_link
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -247,6 +248,32 @@ class GeneVariantsTests(HostCase):
         self.write("data/weapons/fair_gun.wpn", json.dumps({"id": "fair_gun", "type": "BALLISTIC", "size": "MEDIUM"}))
         self.faction(knownShips={"hulls": ["graft_ship"]}, knownWeapons={"weapons": ["dear_gun", "fair_gun"]})
         self.assertEqual("LEGAL", self.run_cli(manifest("wing:graft_wing"))[1]["rows"][0]["outcome"])
+        self.write("data/weapons/weapon_data.csv", "id,name,size,type,OPs,range\nfair_gun,F,MEDIUM,BALLISTIC,6,500\nodd_gun,O,SMALL,ENERGY,6,500\n")
+        self.write("data/weapons/odd_gun.wpn", json.dumps({"id": "odd_gun", "type": "ENERGY", "size": "SMALL"}))
+        self.faction(knownShips={"hulls": ["graft_ship"]}, knownWeapons={"weapons": ["fair_gun", "odd_gun"]})
+        code, result, _knowledge = self.run_cli(manifest("wing:graft_wing"))  # both guns leave 2 points; one gun leaves room for the wing
+        self.assertEqual((0, "LEGAL"), (code, result["rows"][0]["outcome"]))
+
+    def test_a_hull_without_ordnance_points_is_not_a_pass(self) -> None:
+        self.write("data/hulls/ship_data.csv", HULLS.replace("FRIGATE,40", "FRIGATE,"))
+        self.assertEqual(3, self.run_cli(manifest("hull:graft_ship"))[0])
+        registry = Registry.from_scan(Scanner(self.game, extra_mod_paths=(self.host,)).scan())
+        for vents, findings in ((3, ["HULL_OP_UNKNOWN"]), (0, [])):  # what costs nothing needs no limit
+            verdict = validate_variant(Variant("v", "V", "x", Path("v"), hull_id="graft_ship", flux_vents=vents), registry)
+            self.assertEqual(findings, [finding.code for finding in verdict.uncertainties])
+
+    def test_only_a_folder_is_taken_and_nothing_is_unpacked(self) -> None:
+        kept = self.game / "mods" / "other" / "unused" / "h" / "precious.txt"
+        kept.parent.mkdir(parents=True)
+        kept.write_text("x", encoding="utf-8")
+        archive = shutil.make_archive(str(self.base / "h"), "zip", self.host)
+        with self.assertRaises(SystemExit):
+            self.run_command("gene-variants", manifest("hull:graft_ship"), "--host", archive, "--output-dir", str(self.game / "mods" / "other"))
+        self.assertTrue(kept.is_file())
+
+    def test_an_error_in_a_folder_with_a_longer_name_is_not_the_hosts(self) -> None:
+        scan = ScanResult(errors=[f"{self.base / 'host2' / 'a.faction'}: bad", f"{self.host / 'b.faction'}: bad"])
+        self.assertEqual([f"not read: {self.host / 'b.faction'}: bad"], host_errors(scan, self.host))
 
     def test_the_inputs_name_every_host_file_a_fit_depends_on(self) -> None:
         paths = {row["path"] for row in self.run_cli(manifest("weapon:graft_gun"))[1]["inputs"]}
@@ -273,6 +300,7 @@ class CarrierCheckTests(HostCase):
             "weaponGroups": [{"mode": "LINKED", "weapons": {"WS 001": "fixture_gun"}}]}))
         self.faction(knownShips={"hulls": ["graft_ship"]})
         (self.host / "data" / "hulls" / "ship_data.csv").write_text(HULLS.rpartition("dear_ship")[0], encoding="utf-8")
+        (self.host / "data" / "hulls" / "dear_ship.ship").unlink()
         self.roles({"combatSmall": {"includeDefault": True, "graft_std": 5}})
 
     def roles(self, roles: dict) -> None:
@@ -321,17 +349,94 @@ class CarrierCheckTests(HostCase):
         self.write("data/hulls/ship_data.csv", HULLS.rpartition("dear_ship")[0].replace("FRIGATE,40", "FRIGATE,9"))
         self.assertIn("graft_std is ILLEGAL: OP_EXCEEDED", self.check()[1]["factions"][0]["hulls"][0]["notes"])
 
+    def left_out(self) -> str:
+        """The carrier's one ship is still fielded, but something beside it was not judged."""
+        code, result = self.check()
+        self.assertEqual((3, "FIELDED"), (code, {row["hull"]: row["state"] for row in result["factions"][0]["hulls"]}["graft_ship"]))
+        self.assertEqual(1, len(result["left_out"]), result["left_out"])
+        return result["left_out"][0]
+
+    def test_a_ship_no_row_can_show_is_named_and_is_not_a_pass(self) -> None:
+        ships = self.host / "data" / "hulls"
+        row = HULLS.splitlines()[2]
+        for name, files, said in (
+                ("twice", {"data/hulls/ship_data.csv": (ships / "ship_data.csv").read_text(encoding="utf-8") + row + "\n" + row + "\n"}, "defined more than once"),
+                ("no row", {"data/hulls/lone.ship": json.dumps({"hullId": "lone_ship"})}, "hull:lone_ship: a .ship file without a row"),
+                ("no .ship", {"data/hulls/ship_data.csv": (ships / "ship_data.csv").read_text(encoding="utf-8") + row.replace("dear_ship", "bare_ship") + "\n"}, "no .ship file"),
+                ("no base", {"data/hulls/skins/x.skin": json.dumps({"baseHullId": "nobody", "skinHullId": "x"})}, "baseHullId")):
+            with self.subTest(name):
+                before = {path: (self.host / path).read_text(encoding="utf-8") if (self.host / path).is_file() else None for path in files}
+                for path, text in files.items():
+                    self.write(path, text)
+                self.assertIn(said, self.left_out())
+                for path, old in before.items():
+                    if old is None:
+                        (self.host / path).unlink()
+                    else:
+                        self.write(path, old)
+
+    def test_a_role_naming_a_variant_of_a_missing_hull_or_an_illegal_one_is_not_a_pass(self) -> None:
+        for hull, weapon, said in (("gone_ship", {}, "its hull gone_ship is not defined"), ("fixture_frigate", {"WS 404": "graft_gun"}, "not known to be legal")):
+            with self.subTest(hull):
+                self.write("data/variants/other.variant", json.dumps({"variantId": "other", "displayName": "O", "hullId": hull, "weaponGroups": [{"mode": "LINKED", "weapons": weapon}]}))
+                self.roles({"combatSmall": {"graft_std": 5, "other": 1}})
+                self.assertIn(said, self.left_out())
+
+    def test_a_factions_own_block_replaces_the_general_one(self) -> None:
+        standard = "fixture_frigate_standard"
+        for block, state in (({standard: 1}, "NO_ROLE"), ({"includeDefault": False, standard: 1}, "NO_ROLE"), ({"includeDefault": True, standard: 1}, "FIELDED"),
+                             ({}, "FIELDED"), ({"fallback": {"combatMedium": 1}}, "NO_ROLE")):
+            with self.subTest(block):
+                self.write("data/variants/std.variant", json.dumps({"variantId": standard, "displayName": "S", "hullId": "fixture_frigate", "weaponGroups": []}))
+                self.faction(knownShips={"hulls": ["graft_ship"]}, shipRoles={"combatSmall": block, "doctrine": {"warships": 3}})
+                self.assertEqual(state, self.check()[1]["factions"][0]["hulls"][0]["state"])
+
+    def test_a_weight_of_nothing_in_the_host_takes_a_general_entry_out(self) -> None:
+        general = self.game / "data" / "world" / "factions" / "default_ship_roles.json"
+        roles = json.loads(general.read_text(encoding="utf-8"))
+        roles["combatSmall"]["graft_std"] = 4
+        general.write_text(json.dumps(roles), encoding="utf-8")
+        self.roles({"combatSmall": {"graft_std": 0}})
+        self.assertEqual("NO_ROLE", self.check()[1]["factions"][0]["hulls"][0]["state"])
+
+    def test_a_variant_defined_twice_is_a_remark_not_a_failure(self) -> None:
+        self.write("data/variants/again.variant", (self.host / "data" / "variants" / "graft.variant").read_text(encoding="utf-8"))
+        code, result = self.check()
+        self.assertEqual((3, "FIELDED"), (code, result["factions"][0]["hulls"][0]["state"]))
+        self.assertIn("graft_std is defined more than once", result["factions"][0]["hulls"][0]["notes"])
+
+    def test_a_station_and_a_damaged_form_are_set_aside_with_the_reason(self) -> None:
+        self.write("data/hulls/dear_ship.ship", json.dumps({"hullId": "dear_ship", **SHIP}))
+        self.write("data/hulls/ship_data.csv", "id,name,hullSize,ordnancePoints,max flux,flux dissipation,fighter bays,hints\n"
+                   "graft_ship,G,FRIGATE,40,3000,100,1,\ndear_ship,D,FRIGATE,2,3000,100,1,STATION\n")
+        self.write("data/hulls/skins/d.skin", json.dumps({"baseHullId": "graft_ship", "skinHullId": "graft_ship_default_D"}))
+        code, result = self.check()
+        self.assertEqual((0, {"dear_ship": "a station", "graft_ship_default_D": "the damaged form of another hull"}), (code, {ship["hull"]: ship["why"] for ship in result["set_aside"]}))
+        self.assertIn("set aside: dear_ship, a station", self.said.getvalue())
+
+    def test_an_entry_another_needed_mod_may_define_is_not_called_undefined(self) -> None:
+        self.roles({"combatSmall": {"graft_std": 5, "lib_std": 1}})
+        self.assertEqual(1, self.check()[0])
+        self.write("mod_info.json", json.dumps({"id": "host_mod", "name": "Host", "version": "2.0", "dependencies": [{"id": "lib"}]}))
+        self.assertIn("role combatSmall: lib_std: not found, but the host needs other mods", self.left_out())
+
     def test_a_carrier_that_does_not_hold_the_gene_is_not_a_pass(self) -> None:
         self.assertEqual(3, self.run_command("carrier-check", manifest("hull:fixture_frigate")))
         self.assertIn("the host does not hold it", self.said.getvalue())
 
     def test_a_part_of_another_ship_needs_no_role_and_a_host_without_a_faction_is_not_run(self) -> None:
         self.write("data/hulls/ship_data.csv", HULLS)
+        self.write("data/hulls/dear_ship.ship", json.dumps({"hullId": "dear_ship", **SHIP}))
         self.write("data/variants/dear.variant", json.dumps({"variantId": "dear_std", "displayName": "D", "hullId": "dear_ship", "weaponGroups": []}))
         self.assertEqual(["dear_ship"], self.check()[1]["hulls_no_faction_fields"])
         whole = json.loads((self.host / "data" / "variants" / "graft.variant").read_text(encoding="utf-8"))
         self.write("data/variants/graft.variant", json.dumps({**whole, "modules": [{"WS 009": "dear_std"}]}))
-        self.assertEqual([], self.check()[1]["hulls_no_faction_fields"])
+        result = self.check()[1]
+        self.assertEqual(([], [{"hull": "dear_ship", "why": "a part of another ship"}]), (result["hulls_no_faction_fields"], result["set_aside"]))
+        self.write("data/variants/graft.variant", json.dumps(whole))
+        self.write("data/variants/ghost.variant", json.dumps({**whole, "variantId": "ghost", "hullId": "gone_ship", "modules": [{"WS 009": "dear_std"}]}))
+        self.assertEqual(["dear_ship"], self.check()[1]["hulls_no_faction_fields"])  # no ship that exists carries it
+        self.write("data/variants/graft.variant", json.dumps({**whole, "modules": [{"WS 009": "dear_std"}]}))
         (self.host / "data" / "world" / "factions" / "grafters.faction").unlink()
         code, result = self.check()
         self.assertEqual((3, "NOT_RUN"), (code, result["verdict"]))

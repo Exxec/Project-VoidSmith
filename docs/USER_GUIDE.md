@@ -356,6 +356,8 @@ the same options.
 - A ship is FIELDED when the faction knows it and a fleet role gives one of its variants, NO_ROLE or NOT_KNOWN otherwise.
 - It names role entries nothing defines (the game does not load with one), illegal variants, and roles that hold other ship sizes in the
   game's own file. It then compares what the faction can do with and without the mod's ships.
+- Parts of another ship, stations and damaged forms are listed as set aside. A ship file it could not judge is listed as left out, and then
+  the result is not a pass.
 - The result is `carrier-fleet.json` in the same folder. Nothing is changed.
 
 Exit code: 0 every ship is fielded without a remark; 1 a ship no faction fields, or a role entry nothing defines; 3 not decided or nothing

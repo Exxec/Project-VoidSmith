@@ -1,40 +1,35 @@
 """Does a composed carrier's ship reach the fleets of its factions, and what does it add to them (phase 58; BridgeForge 94.G7).
 
 What the game does, from BridgeForge's recorded runs: a faction fields a hull only when it knows it and a fleet role gives one of the
-hull's variants (RC8-54: `default_ship_roles.json`, merged over the mods, or the faction's own `shipRoles`), and a role that names a variant
-nothing defines stops the game from loading (RC8-46). Coverage compares the faction's capabilities with and without the carrier's hulls.
+hull's variants (RC8-54; how roles combine is in core/ship_roles.py), and a role that names a variant nothing defines stops the game from
+loading (RC8-46). Coverage compares the faction's capabilities with and without the carrier's hulls.
+Every ship file of the carrier ends in a row, in `set_aside` with a reason, or in `left_out`, which keeps the verdict from PASS.
 Static evidence only: PREDICTED, never played. Nothing is changed.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from starsector_variant_generator.analysis.composite_hulls import module_mappings
+from starsector_variant_generator.analysis.composite_hulls import classify_hull_definition, module_mappings
 from starsector_variant_generator.analysis.faction_capability import FactionCapabilityProfile, analyze_faction_capability
-from starsector_variant_generator.core.models import Faction, Hull, ScanResult
+from starsector_variant_generator.core.models import Faction, Hull, ScanResult, Variant
 from starsector_variant_generator.core.registry import Registry
-from starsector_variant_generator.generation.gene_variants import FAIL, NOT_RUN, PASS, UNKNOWN, _sources, _under, genes_of, host_errors, host_factions, known_ids
+from starsector_variant_generator.core.ship_roles import faction_roles, merged_roles, read_roles
+from starsector_variant_generator.generation.gene_variants import FAIL, NOT_RUN, PASS, UNKNOWN, _sources, _under, genes_of, host_errors, host_factions, known_ids, why_not
 from starsector_variant_generator.parsers.common import json_file
 from starsector_variant_generator.validation.legality import LegalityResult, validate_variant
 
 FIELDED, NOT_KNOWN, NO_ROLE = "FIELDED", "NOT_KNOWN", "NO_ROLE"
-ROLES_FILE = Path("data") / "world" / "factions" / "default_ship_roles.json"
-Roles = dict[str, dict[str, float]]
+Roles = Mapping[str, Mapping[str, float]]
 
 
-def _roles_of(value: object) -> Roles:
-    """{role: {variant or wing id: weight}}; `fallback` and `includeDefault` name no variant."""
-    if not isinstance(value, dict):
-        return {}
-    return {str(role): {str(name): float(weight) for name, weight in block.items() if isinstance(weight, int | float) and not isinstance(weight, bool)}
-            for role, block in value.items() if isinstance(block, dict) and role != "fallback"}
-
-
-def read_roles(root: Path) -> Roles:
-    path = root / ROLES_FILE
-    return _roles_of(json_file(path)) if path.is_file() else {}
+def _variants(registry: Registry, name: str) -> list[Variant]:
+    """Every definition of a variant id; more than one when files clash."""
+    known = registry.variants
+    return [known.by_id[name]] if name in known.by_id else list(known.duplicates.get(name, []))
 
 
 def _undefined(roles: Roles, registry: Registry) -> list[str]:
@@ -55,30 +50,63 @@ def _sizes(core_roles: Roles, registry: Registry) -> dict[str, set[str]]:
     return sizes
 
 
-def _entries(hull: Hull, layers: list[Roles], registry: Registry) -> list[tuple[str, str]]:
+def _entries(hull: Hull, roles: Roles, registry: Registry) -> list[tuple[str, str]]:
     """The (role, variant) pairs with a weight that give this hull."""
-    found = set()
-    for roles in layers:
-        for role, block in roles.items():
-            for name, weight in block.items():
-                variant = registry.variants.by_id.get(name)
-                if variant is not None and variant.hull_id == hull.id and weight > 0:
-                    found.add((role, name))
-    return sorted(found)
+    return sorted((role, name) for role, block in roles.items() for name, weight in block.items()
+                  if weight > 0 and any(variant.hull_id == hull.id for variant in _variants(registry, name)))
 
 
-def _module_hulls(registry: Registry) -> set[str]:
-    """Hulls that are parts of another ship: no fleet role names one."""
+def _set_aside(hull: Hull, parts: set[str]) -> str:
+    """Why no fleet role is expected to name a ship, or nothing."""
+    declared = classify_hull_definition(hull)
+    if hull.id in parts or declared.is_module:
+        return "a part of another ship"
+    if declared.is_station:
+        return "a station"
+    return "the damaged form of another hull" if hull.id.endswith("_default_D") else ""
+
+
+def _parts(registry: Registry) -> set[str]:
+    """Hulls that a ship which exists carries as a part."""
     variants = registry.variants.by_id
-    named = {module.child_variant_id for variant in variants.values() for module in module_mappings(variant)}
+    named = {module.child_variant_id for variant in variants.values() if variant.hull_id in registry.hulls.by_id for module in module_mappings(variant)}
     return {variants[name].hull_id or "" for name in named if name in variants}
 
 
-def _hull_row(hull: Hull, known: set[str], layers: list[Roles], sizes: dict[str, set[str]], registry: Registry) -> dict[str, Any]:
-    entries = _entries(hull, layers, registry)
+def _unread_ships(host: Path, registry: Registry) -> list[str]:
+    """Ships of the host that no row can show: an id defined twice, or a .ship file nothing lists."""
+    twice = sorted(name for name, found in registry.hulls.duplicates.items() if any(_under(hull, host) for hull in found))
+    known, alone = {*registry.hulls.by_id, *registry.hulls.duplicates}, []
+    for path in sorted((host / "data" / "hulls").rglob("*.ship")):
+        try:
+            name = str(json_file(path).get("hullId") or path.stem)
+        except (OSError, ValueError) as problem:
+            name = f"{path.name} ({problem})"
+        if name not in known:
+            alone.append(name)
+    return [*(f"hull:{name}: defined more than once" for name in twice), *(f"hull:{name}: a .ship file without a row in ship_data.csv" for name in alone)]
+
+
+def _role_problems(roles: Roles, host: Path, rows: set[str], registry: Registry) -> list[str]:
+    """What a fleet role of the host names besides the ships in the rows, when it is not a legal variant."""
+    problems = []
+    for name in sorted({name for block in roles.values() for name in block}):
+        for variant in _variants(registry, name):
+            if variant.hull_id not in registry.hulls.by_id and variant.hull_id not in registry.hulls.duplicates:
+                problems.append(f"variant:{name}: its hull {variant.hull_id} is not defined")
+            elif _under(variant, host) and variant.hull_id not in rows and validate_variant(variant, registry).result is not LegalityResult.LEGAL:
+                problems.append(f"variant:{name}: a role names it, and it is not known to be legal")
+    return problems
+
+
+def _hull_row(hull: Hull, known: set[str], roles: Roles, sizes: dict[str, set[str]], registry: Registry) -> dict[str, Any]:
+    entries = _entries(hull, roles, registry)
     notes = []
     for role, name in entries:
-        verdict = validate_variant(registry.variants.by_id[name], registry)
+        found = _variants(registry, name)
+        if len(found) > 1:
+            notes.append(f"{name} is defined more than once")
+        verdict = validate_variant(found[0], registry)
         if verdict.result is not LegalityResult.LEGAL:
             notes.append(f"{name} is {verdict.result.value}: " + "; ".join(sorted({finding.code for finding in (*verdict.failures, *verdict.uncertainties)})))
         if role not in sizes:
@@ -105,30 +133,53 @@ def _coverage(faction: Faction, known: set[str], fielded: set[str], own: set[str
             "best_in_role": better}
 
 
-def check(manifest: dict[str, Any], scan: ScanResult, registry: Registry, host: Path, core: Path, *, heuristic_set: str) -> dict[str, Any]:
-    own_roles, core_roles = read_roles(host), read_roles(core)
-    parts = _module_hulls(registry)
-    hulls = sorted((hull for hull in registry.hulls.by_id.values() if _under(hull, host) and (hull.hull_size or "").upper() != "FIGHTER" and hull.id not in parts), key=lambda hull: hull.id)
-    factions = host_factions(scan, host)
-    undefined = _undefined(own_roles, registry)
-    sizes = _sizes(core_roles, registry)
+def _ships(host: Path, registry: Registry) -> tuple[list[Hull], list[dict[str, str]], list[str]]:
+    """The host's hulls a fleet could hold, those set aside, and those that cannot be judged."""
+    parts, judged, aside, left = _parts(registry), [], [], _unread_ships(host, registry)
+    for hull in sorted((hull for hull in registry.hulls.by_id.values() if _under(hull, host)), key=lambda hull: hull.id):
+        if (hull.hull_size or "").upper() == "FIGHTER":
+            continue
+        if why := _set_aside(hull, parts):
+            aside.append({"hull": hull.id, "why": why})
+        elif why := why_not("hull", hull, registry, host):
+            left.append(f"hull:{hull.id}: {why}")
+        else:
+            judged.append(hull)
+    return judged, aside, left
+
+
+def check(manifest: dict[str, Any], scan: ScanResult, registry: Registry, host: Path, core: Path, *, heuristic_set: str, context: str = "core") -> dict[str, Any]:
+    hulls, aside, left = _ships(host, registry)
+    left += [*genes_of(manifest, registry, host)[1], *host_errors(scan, host)]
+    ids = {hull.id for hull in hulls}
+    general, own = merged_roles([read_roles(core), read_roles(host)]), faction_roles(merged_roles([read_roles(host)]), {})
+    sizes = _sizes(faction_roles(merged_roles([read_roles(core)]), {}), registry)
+    undefined, left_roles = _undefined(own, registry), _role_problems(own, host, ids, registry)
     rows: list[dict[str, Any]] = []
-    for faction_id in factions:
-        faction = registry.resolve_faction(faction_id)
+    for faction_id in host_factions(scan, host):
+        faction, sources = registry.resolve_faction(faction_id), _sources(registry, faction_id)
         if faction is None:
             continue
-        faction_roles = [_roles_of(source.raw.get("shipRoles")) for source in _sources(registry, faction_id)]
-        for source, roles in zip(_sources(registry, faction_id), faction_roles, strict=True):
-            undefined += _undefined(roles, registry) if _under(source, host) else []
+        for source in sources:
+            if _under(source, host):
+                named = faction_roles(merged_roles([source.raw.get("shipRoles")]), {})
+                undefined += _undefined(named, registry)
+                left_roles += _role_problems(named, host, ids, registry)
+        roles = faction_roles(general, merged_roles([source.raw.get("shipRoles") for source in sources]))
         known = known_ids(registry, faction_id, "hull")
-        ships = [_hull_row(hull, known, [core_roles, own_roles, *faction_roles], sizes, registry) for hull in hulls]
+        ships = [_hull_row(hull, known, roles, sizes, registry) for hull in hulls]
         fielded = {row["hull"] for row in ships if row["state"] == FIELDED}
-        rows.append({"faction": faction_id, "hulls": ships, "coverage": _coverage(faction, known, fielded, {hull.id for hull in hulls}, registry, heuristic_set)})
+        rows.append({"faction": faction_id, "hulls": ships, "coverage": _coverage(faction, known, fielded, ids, registry, heuristic_set)})
+    needs = json_file(host / "mod_info.json").get("dependencies")
+    if undefined and needs and context == "core":  # another mod may define them, and it was not looked at
+        left += [f"role {entry}: not found, but the host needs other mods; try --context enabled" for entry in sorted(set(undefined))]
+        undefined = []
+    left += sorted(set(left_roles))
     nowhere = [hull.id for hull in hulls if not any(row["hull"] == hull.id and row["state"] == FIELDED for faction_row in rows for row in faction_row["hulls"])]
-    left = [*genes_of(manifest, registry, host)[1], *host_errors(scan, host)]
     notes = [note for row in rows for ship in row["hulls"] if ship["state"] == FIELDED for note in ship["notes"]]
     verdict = NOT_RUN if not hulls or not rows else FAIL if undefined or nowhere else UNKNOWN if notes or left else PASS
-    return {"verdict": verdict, "claim": "PREDICTED", "factions": rows, "undefined_role_entries": sorted(set(undefined)), "hulls_no_faction_fields": nowhere, "left_out": left}
+    return {"verdict": verdict, "claim": "PREDICTED", "factions": rows, "undefined_role_entries": sorted(set(undefined)), "hulls_no_faction_fields": nowhere,
+            "set_aside": aside, "left_out": left}
 
 
 def render(result: dict[str, Any]) -> str:
@@ -143,6 +194,7 @@ def render(result: dict[str, Any]) -> str:
         lines += [f"    best in {best['role']}: {best['hull']} ({best['before']} -> {best['score']})" for best in cover["best_in_role"]]
     lines += [f"  a fleet role names something nothing defines, which stops the game from loading: {entry}" for entry in result["undefined_role_entries"]]
     lines += [f"  no faction of the carrier fields {hull}" for hull in result["hulls_no_faction_fields"]]
+    lines += [f"  set aside: {ship['hull']}, {ship['why']}" for ship in result["set_aside"]]
     lines += [f"  left out: {text}" for text in result["left_out"]]
     if not result["factions"]:
         lines.append("  nothing to check: the carrier has no ship or no faction file")

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
@@ -110,9 +111,9 @@ def known_ids(registry: Registry, faction_id: str, kind: str) -> set[str]:
 
 
 def host_errors(scan: ScanResult, host: Path) -> list[str]:
-    """The host's files that did not parse: what they define is in no row, so no verdict over the rest is a pass."""
-    roots = {str(host), *(str(mod.path) for mod in scan.mods if mod.path.resolve() == host)}
-    return sorted(f"unreadable: {message}" for message in scan.errors if any(root in message for root in roots))
+    """The host's files that gave nothing (unreadable, or a skin without its hull): no row shows them, so the rest is no pass."""
+    roots = [root + os.sep for root in {str(host), *(str(mod.path) for mod in scan.mods if mod.path.resolve() == host)}]
+    return sorted(f"not read: {message}" for message in {*scan.errors, *scan.warnings} if any(root in message for root in roots))
 
 
 def host_factions(scan: ScanResult, host: Path) -> list[str]:
@@ -161,7 +162,8 @@ def _gene_cost(gene: Gene, hull: Hull, registry: Registry) -> int:
 
 
 def _allowances(gene: Gene, hull: Hull, registry: Registry, faction_id: str) -> Iterator[dict[str, set[str]]]:
-    """What a fit may use: all the faction knows plus the gene; then only what leaves points for the gene; then the gene alone.
+    """What a fit may use: all the faction knows plus the gene; then weapons that leave points for it, in fewer and fewer mounts; then
+    the gene alone.
 
     The generator arms the hull first, so with everything allowed a dear weapon can leave no points for the gene. "No fit" may be said
     only when the gene does not fit even by itself.
@@ -171,8 +173,14 @@ def _allowances(gene: Gene, hull: Hull, registry: Registry, faction_id: str) -> 
     if gene.kind == "hull":
         return
     room = (hull.ordnance_points or 0) - _gene_cost(gene, hull, registry)
-    yield {**alone, "weapon": alone["weapon"] | {weapon for weapon in known_ids(registry, faction_id, "weapon")
-                                                 if (registry.weapons.by_id[weapon].ordnance_points or 0) <= room}}
+    lean = {**alone, "weapon": alone["weapon"] | {weapon for weapon in known_ids(registry, faction_id, "weapon")
+                                                  if (registry.weapons.by_id[weapon].ordnance_points or 0) <= room}}
+    mounts = [str(mount["id"]) for mount in hull.weapon_mounts if mount.get("id") and mount["id"] not in hull.built_in_weapons]
+    fits = [mount for mount in mounts if any(mount in _fitting_mounts(hull, registry, weapon) for weapon in sorted(lean["weapon"]))]
+    keep = len(fits)
+    while keep:
+        yield {**lean, "empty_mounts": set(fits[keep:])}
+        keep //= 2
     yield alone
 
 
@@ -186,11 +194,13 @@ def _fits(gene: Gene, hull: Hull, registry: Registry, faction_id: str, heuristic
 
 
 def _fits_within(allowed: dict[str, set[str]], gene: Gene, hull: Hull, registry: Registry, heuristic_set: str, limits: Limits) -> list[tuple[str, CandidateResult]]:
-    options: dict[str, Any] = {f"allowed_{kind}_ids": ids for kind, ids in allowed.items()}
+    options: dict[str, Any] = {f"allowed_{kind}_ids": allowed[kind] for kind in ("weapon", "wing", "hullmod")}
+    empty = allowed.get("empty_mounts", set())
     if gene.kind in ("wing", "hullmod"):
         options[f"preferred_{gene.kind}_ids"] = {gene.id}
     locks: list[dict[str, str] | None] = [{mount: gene.id} for mount in _fitting_mounts(hull, registry, gene.id)] if gene.kind == "weapon" else [None]
     for lock in locks:
+        options["empty_mount_ids"] = empty - set(lock or ())
         made = [(item.profile_id, item.candidate) for item in generate_build_archetype_candidates(
             hull.id, registry, heuristic_set, max_candidates=limits.per_hull, locked_weapons_by_mount=lock, **options)]
         if not made:  # no build path is supported by this hull's data: the plain profile still gives a fit to judge
@@ -248,7 +258,7 @@ def _faction_row(gene: Gene, faction_id: str, registry: Registry, host: Path, fo
                 continue
             if _unarmed(hull, variant):
                 unarmed = True
-                reasons.append(f"{hull.id}: no weapon the faction knows fits its slots and the ordnance points left, so its fit would be unarmed")
+                reasons.append(f"{hull.id}: no fit was found with a weapon the faction knows, only an unarmed one")
                 continue
             score = score_candidate(variant, registry, profile, heuristic_set, "BALANCED", faction).final_score
             path = _write_checked(variant, registry, folder)
@@ -275,7 +285,7 @@ def verdict_of(rows: list[dict[str, Any]]) -> str:
     return PASS if LEGAL in outcomes and not outcomes & {NOT_DETERMINABLE, UNARMED, NO_CARRIER} else UNKNOWN
 
 
-def _why_not(kind: str, entity: Entity, registry: Registry, host: Path) -> str:
+def why_not(kind: str, entity: Entity, registry: Registry, host: Path) -> str:
     """Why no fit can be judged for an entity that was found, or nothing."""
     if not _under(entity, host):
         return "the host does not hold it; the one found is another source's"
@@ -296,7 +306,7 @@ def genes_of(manifest: dict[str, Any], registry: Registry, host: Path) -> tuple[
         kind, _colon, entity_id = str(anchor).partition(":")
         index = registry.variants if kind == "variant" else getattr(registry, KINDS[kind].entities) if kind in KINDS else None
         entity = index.by_id.get(entity_id) if index else None
-        why = _why_not(kind, entity, registry, host) if entity else ""
+        why = why_not(kind, entity, registry, host) if entity else ""
         if why:
             left.append(f"{anchor}: {why}")
             continue

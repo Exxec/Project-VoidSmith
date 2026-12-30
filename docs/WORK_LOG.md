@@ -9,6 +9,7 @@
 - **A faction list that starts with `core_clearArray` empties what earlier files gave** (javap of `LoadingUtils`); VoidSmith added such lists up. Test: `FactionPatchTests`.
 - `carrier-check` says whether a composed mod's ships reach its factions' fleets. Test: `CarrierCheckTests`.
 - An independent review of `gene-variants` found 14 faults, fixed before the merge. The serious ones: an id with a path in it could write outside the results folder, and five ways to a PASS that was not earned (a hull without a `.ship` file, an unreadable faction file, a faction with no ship for the gene, a host without the gene, a gene hidden from players). Each has a test in `tests/test_gene_variants.py`.
+- A second review, of the repairs and of `carrier-check`, found 11 more, fixed as well: an archive given as `--host` could be unpacked over files in the game's folder (only a folder is taken now), ships could be missing from the report under a PASS, and a faction's own role block was added to the general one instead of replacing it (javap of the game's role class and `Faction`; `core/ship_roles.py`). A hull without ordnance points is no longer LEGAL with paid equipment (`HULL_OP_UNKNOWN`).
 - Knowledge packs may say `TOOL_PROPOSED` as their authorship.
 
 ## 2026-11-22 - Roadmap currency (documentation only)

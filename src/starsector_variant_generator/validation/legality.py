@@ -174,6 +174,8 @@ def validate_variant(variant: Variant, registry: Registry) -> LegalityAssessment
             failures.append(LegalityFinding("OP_EXCEEDED", f"Total OP {total_op} exceeds hull OP {hull.ordnance_points}."))
         else:
             evidence.append(LegalityFinding("OP_WITHIN_LIMIT", f"Total OP {total_op}/{hull.ordnance_points}."))
+    elif hull.ordnance_points is None and total_weapon_op + total_non_weapon_op > 0:
+        uncertainties.append(LegalityFinding("HULL_OP_UNKNOWN", f"No ordnance points are given for hull {hull.id}."))
     if failures:
         return LegalityAssessment(LegalityResult.ILLEGAL, tuple(failures), tuple(uncertainties), tuple(evidence))
     if uncertainties:

@@ -93,7 +93,7 @@ def _install(staged: Path, folder: Path) -> None:
 def _inputs(name: str, data: bytes, host: Path) -> list[dict[str, str]]:
     """The manifest and every file of the host a fit, its legality or a fleet role can depend on."""
     below = host / "data"
-    found = [host / "mod_info.json", *(path for part in ("hulls", "variants", "weapons", "hullmods", "world/factions") for path in (below / part).rglob("*"))]
+    found = [host / "mod_info.json", *(path for part in ("hulls", "variants", "weapons", "fighters", "hullmods", "world/factions") for path in (below / part).rglob("*"))]
     own = sorted(path for path in found if path.is_file() and path.suffix.casefold() in READ_SUFFIXES)
     return [{"role": "gene", "path": name, "sha256": hashlib.sha256(data).hexdigest()},
             *({"role": "host", "path": path.relative_to(host).as_posix(), "sha256": _sha256(path)} for path in own)]
@@ -125,9 +125,11 @@ class _Loaded:
 
 
 def _load(args: argparse.Namespace) -> _Loaded:
-    info = resolve_dropped_mod(args.host, args.output_dir / "unused")
+    if not args.host.is_dir():  # an archive would be unpacked, and this command writes only its results
+        raise ValueError(f"{args.host} is not a mod folder")
+    info = resolve_dropped_mod(args.host, args.output_dir)
     host = (info.mod_root or args.host).resolve()
-    if not host.is_dir() or not info.mod_id:
+    if not info.mod_id:
         raise ValueError(f"{args.host} is not a mod folder")
     if args.output_dir.resolve().is_relative_to(host):
         raise ValueError(f"--output-dir must not be inside the host mod; {args.command} never writes there")
@@ -171,7 +173,7 @@ def _gene_variants(args: argparse.Namespace) -> tuple[str, str]:
 
 def _carrier_check(args: argparse.Namespace) -> tuple[str, str]:
     loaded = _load(args)
-    result = carrier_fleet.check(loaded.gene, loaded.scan, loaded.registry, loaded.host, loaded.core, heuristic_set=args.heuristic_set)
+    result = carrier_fleet.check(loaded.gene, loaded.scan, loaded.registry, loaded.host, loaded.core, heuristic_set=args.heuristic_set, context=args.context)
     inputs = _inputs(args.gene.name, loaded.data, loaded.host)
     report = loaded.folder / "carrier-fleet.json"
     atomic_write_json(report, {**_evidence("carrier-fleet", args, loaded, inputs, result["verdict"]), **result})
