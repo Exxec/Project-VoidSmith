@@ -51,7 +51,7 @@ files, or make campaign-inventory or market-availability decisions.
 | 55 — Linux compatibility matrix | Complete with limitations | `docs/LINUX_COMPATIBILITY_MATRIX.md` records the local qualification protocol and unverified Ubuntu/Mint/Fedora boundaries. Native archive smoke evidence is distinct from broader desktop/distribution runtime qualification. |
 | 56 — Campaign-save parser preparation | Complete with limitations | S0/S1: explicit read-only XML inspection for game 0.98a-RC8 / save 0.6, a separate fact schema, SHA-256 evidence and bounded refusal tests. `docs/CAMPAIGN_SAVE_FORMAT.md` closes the six inputs for this inspection scope only; explicit resource interpretation is separately qualified by S2. |
 | 57 — Save Workshop (minor edits to a save copy) | S0–S4 implemented (the GUI "Write edited copy" sits behind a default-off setting); over-capacity writes refused; S5 live capacity check, S6 release readiness and the S4 GUI save list pending (see [Phase 57: what remains](#phase-57-what-remains-recorded-2026-11-22)) | Owner-approved design 2026-10-06 in `docs/SAVE_WORKSHOP_DESIGN.md`: tier 1 edits credits, cargo commodities (supplies, fuel, crew, marines, machinery) and story points on a copy written below the configured output directory. Read-only resource inspection and tier-1 edit planning are implemented from qualified static storage evidence. Owner decision 2026-10-06: S3 writes verified copies for changes within the saved capacity only; over-capacity changes are refused and consequences remain `UNKNOWN`. The original save is never modified. Implementation plan, module layout, GUI design and slices S0-S6: `docs/SAVE_WORKSHOP_IMPLEMENTATION_PLAN.md`. |
-| 58 — Genome track (BridgeForge 94.G5, 94.G7) | Approved by the owner 2026-11-17; not yet implemented | VoidSmith's portion of BridgeForge's genome track (ROADMAP-3 item 94): legal variants and a knowledge-pack proposal for an inserted gene (94.G5), and a fleet-role and coverage check of a composed carrier (94.G7). BridgeForge 94.G1 published `gene.json` on 2026-11-19 (schema 4 since 94.G2); this phase now waits on BridgeForge 94.G5, the phase that starts its first part. Work items, contract, licence, acceptance and estimate: [Genome track](#genome-track-phase-58-bridgeforge-94g5-94g7-approved-2026-11-17) below. |
+| 58 — Genome track (BridgeForge 94.G5, 94.G7) | In progress since 2026-12-30: 94.G5's two parts built; 94.G7's check open | VoidSmith's portion of BridgeForge's genome track (ROADMAP-3 item 94): legal variants and a knowledge-pack proposal for an inserted gene (94.G5), and a fleet-role and coverage check of a composed carrier (94.G7). BridgeForge 94.G1 published `gene.json` on 2026-11-19 (schema 4 since 94.G2). Work items, contract, licence, acceptance and estimate: [Genome track](#genome-track-phase-58-bridgeforge-94g5-94g7-approved-2026-11-17) below. |
 
 ## Save Workshop checkpoint — 2026-10-06
 
@@ -253,7 +253,7 @@ Source: BridgeForge ROADMAP-3 item 94 and
 defines the phase ids 94.G1 to 94.G7, the decisions GD-1 to GD-5 and the refinements GR-1 to GR-6. This phase is VoidSmith's
 portion of BridgeForge's genome track.
 
-- **Status:** approved by the owner 2026-11-17 ("all approved"); not yet implemented; waits on BridgeForge 94.G5 (94.G1 published 2026-11-19).
+- **Status:** approved by the owner 2026-11-17 ("all approved"); 94.G5's two parts built 2026-12-30 (`gene-variants`); 94.G7's check is open. BridgeForge 94.G5 and 94.G7 no longer hold it up: insertion and three composed carriers exist since 2026-12-24.
 - **Contract:** BridgeForge's `gene.json`, which 94.G1 defines; schema 4 since 94.G2 (schemas 1-3 are withdrawn). 94.G1
   published it on 2026-11-19 as BridgeForge's `docs/contracts/gene/`. A consumer pins `CONTRACT.json`'s SHA-256 (`1345f51a…` at
   schema 4; `bridgeforge gene contract` prints the current pin). GR-1 (approved by the owner 2026-11-17, with GR-2 to GR-6)
@@ -270,14 +270,22 @@ portion of BridgeForge's genome track.
 - **Traceability:** commits and pull requests implementing this phase name the BridgeForge phase id in the subject (for example
   "... (BridgeForge 94.G5)"). BridgeForge's `docs/FEATURE_GENOME_ROADMAP.md` section 12 links back to this entry.
 
-1. [ ] **94.G5 legal variants.** Read a gene manifest for an inserted hull, weapon, fighter wing or hull mod; generate legal
+1. [x] **94.G5 legal variants.** Read a gene manifest for an inserted hull, weapon, fighter wing or hull mod; generate legal
    variants for the target build and the host's factions; validate them independently (existing variant validation).
-2. [ ] **94.G5 faction knowledge.** Propose faction knowledge for the host (known and priority lists, fleet roles) through
+2. [x] **94.G5 faction knowledge.** Propose faction knowledge for the host (known and priority lists, fleet roles) through
    knowledge packs, exported as a proposal for the owner to approve, never applied silently.
 3. [ ] **94.G7 composed carrier.** For a composed carrier (a hull with its weapons and a faction that fields them), check fleet
    roles and coverage.
 
-**Acceptance:** legal variants and a knowledge-pack proposal for pilot P2's amalgam hulls; one composed carrier checked.
+Built 2026-12-30: `core/gene_manifest.py` (reader and evidence header, held to BridgeForge's 21 gene and 8 evidence fixtures; pin
+`bridgeforge-pins/gene-contract.sha256`), `generation/gene_variants.py` and `gene-variants GENE --host MOD`. Equipment comes only from
+what the faction knows, by id or tag, plus the gene. Every variant is read back from its file and validated again. A fit without the
+gene, or without weapons on a hull that has slots, does not count. The proposal keeps its pack one level down, so no command loads it
+until a person copies it out; it never proposes a priority list by itself. A hull mod, weapon and wing are tried on the faction's hulls.
+Run on 2026-12-30 (local, not in git): the pilot's four amalgam hulls and two composed carriers got legal variants. The fits are the
+generator's conservative ones, cheapest first; ranking and refining them is BridgeForge 110.1's next part.
+
+**Acceptance:** legal variants and a knowledge-pack proposal for pilot P2's amalgam hulls (met 2026-12-30); one composed carrier checked.
 
 **Estimate:** 3-5 sessions.
 

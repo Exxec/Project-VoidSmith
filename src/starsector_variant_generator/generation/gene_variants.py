@@ -1,0 +1,309 @@
+"""Legal variants and a faction-knowledge proposal for a gene BridgeForge inserted in a host mod (phase 58; BridgeForge 94.G5).
+
+Input: the gene's manifest (`core/gene_manifest.py`) and a scan of the game plus the host mod. For each faction the host has a file for,
+fits are generated from what that faction knows (ids and tags, over every source of the faction) plus the gene itself. A fit counts only
+when it carries the gene and validation, run again on the file as written, calls it LEGAL. Static evidence only: PREDICTED, never played.
+Nothing here changes the host, a faction file or a knowledge pack; the proposal is a document for a person.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+from starsector_variant_generator.analysis.build_archetypes import infer_build_archetypes, profile_id_for_build
+from starsector_variant_generator.core.models import Entity, Faction, Hull, ScanResult, Variant
+from starsector_variant_generator.core.mount_compatibility import MOUNT_TYPE_COMPATIBILITY
+from starsector_variant_generator.core.registry import EntityIndex, Registry
+from starsector_variant_generator.generation.candidate import (
+    CandidateResult,
+    generate_build_archetype_candidates,
+    generate_candidate_alternatives,
+)
+from starsector_variant_generator.output.writer import write_variant
+from starsector_variant_generator.parsers.entities import variant_from_file
+from starsector_variant_generator.scoring.candidate_score import score_candidate
+from starsector_variant_generator.validation.legality import LegalityResult, validate_variant
+
+LEGAL, NONE_LEGAL, NOT_DETERMINABLE, NO_CARRIER, UNARMED = "LEGAL", "NONE_LEGAL", "NOT_DETERMINABLE", "NO_CARRIER", "UNARMED"
+PASS, FAIL, UNKNOWN, NOT_RUN = "PASS", "FAIL", "UNKNOWN", "NOT_RUN"
+_SIZES = {"SMALL": 1, "MEDIUM": 2, "LARGE": 3}
+
+
+@dataclass(frozen=True)
+class _Kind:
+    """Where a kind of gene is found in a scan, in a faction file and in a knowledge pack."""
+
+    entities: str
+    known: str
+    priority: str
+    key: str
+    pack_kind: str
+    hash_kind: str
+
+
+KINDS = {
+    "hull": _Kind("hulls", "knownShips", "priorityShips", "hulls", "hulls", "hull"),
+    "weapon": _Kind("weapons", "knownWeapons", "priorityWeapons", "weapons", "weapons", "weapon"),
+    "wing": _Kind("fighters", "knownFighters", "priorityFighters", "fighters", "fighters", "fighter"),
+    "hullmod": _Kind("hullmods", "knownHullMods", "priorityHullMods", "hullMods", "hullmods", "hullmod"),
+}
+
+
+@dataclass(frozen=True)
+class Gene:
+    kind: str
+    id: str
+
+
+@dataclass(frozen=True)
+class Limits:
+    per_hull: int = 3
+    hulls: int = 5
+
+
+def _under(entity: Entity, root: Path) -> bool:
+    try:
+        return entity.source_path.resolve().is_relative_to(root.resolve())
+    except OSError:
+        return False
+
+
+def _tags(value: object) -> set[str]:
+    items: Iterable[object] = value.split(",") if isinstance(value, str) else value if isinstance(value, list) else ()
+    return {str(item).strip() for item in items if str(item).strip()}
+
+
+def _entity_tags(entity: Entity) -> set[str]:
+    """The CSV column `tags`, or a skin file's own list (its base hull's tags are not taken over)."""
+    skin = entity.raw.get("skin_data")
+    return _tags(entity.raw.get("tags")) | (_tags(skin.get("tags")) if isinstance(skin, dict) else set())
+
+
+def _sources(registry: Registry, faction_id: str) -> list[Faction]:
+    known = registry.factions
+    return [known.by_id[faction_id]] if faction_id in known.by_id else list(known.duplicates.get(faction_id, []))
+
+
+def _listed(sources: list[Faction], field: str, key: str) -> tuple[set[str], set[str]]:
+    """The ids and the tags a list of the faction names, over all its files."""
+    ids: set[str] = set()
+    tags: set[str] = set()
+    for source in sources:
+        value = source.raw.get(field)
+        if isinstance(value, dict):
+            ids |= _tags(value.get(key))
+            tags |= _tags(value.get("tags"))
+        else:
+            ids |= _tags(value)
+    return ids, tags
+
+
+def known_ids(registry: Registry, faction_id: str, kind: str) -> set[str]:
+    """What the faction knows of a kind: by id, or by a tag the entity has."""
+    spec = KINDS[kind]
+    ids, tags = _listed(_sources(registry, faction_id), spec.known, spec.key)
+    index: EntityIndex[Any] = getattr(registry, spec.entities)
+    return {entity.id for entity in index.by_id.values() if entity.id in ids or tags & _entity_tags(entity)}
+
+
+def host_factions(scan: ScanResult, host: Path) -> list[str]:
+    return sorted({faction.id for faction in scan.factions if _under(faction, host)})
+
+
+def _fitting_mounts(hull: Hull, registry: Registry, weapon_id: str) -> list[str]:
+    """The mounts the weapon fits, those of its own size first."""
+    weapon = registry.weapons.by_id[weapon_id]
+    size = _SIZES.get((weapon.size or "").upper(), 0)
+    found = []
+    for mount in hull.weapon_mounts:
+        mount_id, mount_size = str(mount.get("id") or ""), _SIZES.get(str(mount.get("size", "")).upper(), 0)
+        takes = MOUNT_TYPE_COMPATIBILITY.get(str(mount.get("type", "")).upper(), frozenset())
+        if mount_id and mount_id not in hull.built_in_weapons and 0 < size <= mount_size and (weapon.mount_type or "").upper() in takes:
+            found.append((mount_size, mount_id))
+    return [mount_id for _size, mount_id in sorted(found)]
+
+
+def _hulls_for(gene: Gene, registry: Registry, faction_id: str, host: Path) -> list[Hull]:
+    """The hulls that can carry the gene: its own hull, or those the faction knows, the host's own first."""
+    if gene.kind == "hull":
+        return [registry.hulls.by_id[gene.id]]
+    can: dict[str, Callable[[Hull], bool]] = {
+        "weapon": lambda hull: bool(_fitting_mounts(hull, registry, gene.id)),
+        "wing": lambda hull: bool(hull.fighter_bays),
+        "hullmod": lambda hull: (hull.hull_size or "") in registry.hullmods.by_id[gene.id].op_cost_by_hull_size and gene.id not in hull.built_in_hullmods,
+    }
+    known = known_ids(registry, faction_id, "hull")
+    hulls = [hull for hull in registry.hulls.by_id.values() if hull.id in known and can[gene.kind](hull)]
+    return sorted(hulls, key=lambda hull: (not _under(hull, host), hull.id))
+
+
+def carries(gene: Gene, variant: Variant) -> bool:
+    held = {"hull": (variant.hull_id,), "weapon": variant.weapons_by_mount.values(), "wing": variant.fighter_wings, "hullmod": variant.hullmods}
+    return gene.id in held[gene.kind]
+
+
+def _fits(gene: Gene, hull: Hull, registry: Registry, faction_id: str, heuristic_set: str, limits: Limits) -> list[tuple[str, CandidateResult]]:
+    """(profile, fit) pairs that carry the gene, built from what the faction knows plus the gene."""
+    allowed = {kind: known_ids(registry, faction_id, kind) | ({gene.id} if gene.kind == kind else set()) for kind in ("weapon", "wing", "hullmod")}
+    options: dict[str, Any] = {"allowed_weapon_ids": allowed["weapon"], "allowed_wing_ids": allowed["wing"], "allowed_hullmod_ids": allowed["hullmod"]}
+    if gene.kind == "wing":
+        options["preferred_wing_ids"] = {gene.id}
+    if gene.kind == "hullmod":
+        options["preferred_hullmod_ids"] = {gene.id}
+    locks: list[dict[str, str] | None] = [{mount: gene.id} for mount in _fitting_mounts(hull, registry, gene.id)] if gene.kind == "weapon" else [None]
+    for lock in locks:
+        made = [(item.profile_id, item.candidate) for item in generate_build_archetype_candidates(
+            hull.id, registry, heuristic_set, max_candidates=limits.per_hull, locked_weapons_by_mount=lock, **options)]
+        if not made:  # no build path is supported by this hull's data: the plain profile still gives a fit to judge
+            made = [("LINE_BRAWLER", fit) for fit in generate_candidate_alternatives(
+                hull.id, "LINE_BRAWLER", registry, max_candidates=limits.per_hull, heuristic_set=heuristic_set, locked_weapons_by_mount=lock, **options)]
+        carrying = [(profile, fit) for profile, fit in made if carries(gene, fit.variant)]
+        if carrying:
+            return carrying
+    return []
+
+
+def _unarmed(hull: Hull, variant: Variant) -> bool:
+    """A hull with slots for weapons and a fit with none: legal, but the faction's lists gave it nothing to fight with."""
+    slots = [mount for mount in hull.weapon_mounts if str(mount.get("type", "")).upper() in MOUNT_TYPE_COMPATIBILITY and mount.get("id") not in hull.built_in_weapons]
+    return bool(slots) and not variant.weapons_by_mount
+
+
+def _write_checked(variant: Variant, registry: Registry, folder: Path) -> Path:
+    """Write the fit, read it back and validate what the file says."""
+    path = write_variant(variant, registry, folder)
+    read = variant_from_file(path, "generated")
+    same = (read.hull_id, read.weapons_by_mount, read.hullmods, read.fighter_wings) == (
+        variant.hull_id, variant.weapons_by_mount, variant.hullmods, variant.fighter_wings)
+    if not same or validate_variant(read, registry).result is not LegalityResult.LEGAL:
+        raise ValueError(f"{path} does not read back as the legal fit that was written")
+    return path
+
+
+def _faction_row(gene: Gene, faction_id: str, registry: Registry, host: Path, folder: Path, heuristic_set: str, limits: Limits) -> dict[str, Any]:
+    hulls = _hulls_for(gene, registry, faction_id, host)
+    tried = hulls[:limits.hulls]
+    faction = registry.resolve_faction(faction_id)
+    variants: list[dict[str, Any]] = []
+    with_legal: list[str] = []
+    reasons: list[str] = []
+    unclear = unarmed = False
+    for hull in tried:
+        fits = _fits(gene, hull, registry, faction_id, heuristic_set, limits)
+        if not fits:
+            reasons.append(f"{hull.id}: no fit with {gene.kind}:{gene.id} within its ordnance points and slots")
+        for profile, fit in fits:
+            suffix = re.sub(r"[^A-Za-z0-9_-]", "_", faction_id)
+            variant = replace(fit.variant, id=f"{fit.variant.id}_{suffix}")
+            verdict = validate_variant(variant, registry)
+            if verdict.result is not LegalityResult.LEGAL:
+                unclear |= verdict.result is LegalityResult.NOT_DETERMINABLE
+                reasons += [f"{variant.id}: {finding.code} {finding.message}" for finding in (*verdict.failures, *verdict.uncertainties)]
+                continue
+            if _unarmed(hull, variant):
+                unarmed = True
+                reasons.append(f"{hull.id}: no weapon the faction knows fits its slots, so its fit would be unarmed")
+                continue
+            score = score_candidate(variant, registry, profile, heuristic_set, "BALANCED", faction).final_score
+            path = _write_checked(variant, registry, folder)
+            variants.append({"variant": variant.id, "hull": hull.id, "profile": profile, "legality": LEGAL, "predicted_score": score,
+                             "file": path.relative_to(folder.parents[1]).as_posix(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+            if hull.id not in with_legal:
+                with_legal.append(hull.id)
+    variants.sort(key=lambda row: (-(row["predicted_score"] or 0.0), row["variant"]))
+    outcome = LEGAL if variants else NO_CARRIER if not tried else NOT_DETERMINABLE if unclear else UNARMED if unarmed else NONE_LEGAL
+    if not tried:
+        reasons.append(f"the faction knows no hull that can carry {gene.kind}:{gene.id}")
+    return {"faction": faction_id, "outcome": outcome, "hulls_tried": [hull.id for hull in tried], "hulls_with_a_legal_fit": with_legal,
+            "hulls_not_tried": len(hulls) - len(tried), "variants": variants, "reasons": sorted(set(reasons))}
+
+
+def verdict_of(rows: list[dict[str, Any]]) -> str:
+    outcomes = {row["outcome"] for row in rows}
+    if not outcomes:
+        return NOT_RUN
+    if NONE_LEGAL in outcomes:
+        return FAIL
+    return PASS if LEGAL in outcomes and not outcomes & {NOT_DETERMINABLE, UNARMED} else UNKNOWN
+
+
+def genes_of(manifest: dict[str, Any], registry: Registry) -> tuple[list[Gene], list[str]]:
+    """The genes a fit can be made for, and why any other anchor is left out. A variant stands for the hull it is of."""
+    genes: list[Gene] = []
+    left: list[str] = []
+    for anchor in manifest["anchors"]:
+        kind, _colon, entity_id = str(anchor).partition(":")
+        if kind == "variant" and entity_id in registry.variants.by_id:
+            kind, entity_id = "hull", registry.variants.by_id[entity_id].hull_id or ""
+        if kind not in KINDS and kind != "variant":
+            left.append(f"{anchor}: VoidSmith makes no variants for a gene of this kind")
+        elif kind == "variant" or entity_id not in getattr(registry, KINDS[kind].entities).by_id:
+            left.append(f"{anchor}: not found, or defined more than once, in the game and the host")
+        elif Gene(kind, entity_id) not in genes:
+            genes.append(Gene(kind, entity_id))
+    return genes, left
+
+
+def generate(manifest: dict[str, Any], scan: ScanResult, registry: Registry, host: Path, folder: Path, *, factions: list[str] | None = None,
+             heuristic_set: str, limits: Limits | None = None) -> dict[str, Any]:
+    """The rows of every (gene, faction) pair and the verdict over them; writes the legal variants to `folder`/data/variants."""
+    genes, left = genes_of(manifest, registry)
+    wanted = factions if factions else host_factions(scan, host)
+    missing = [faction for faction in wanted if not _sources(registry, faction)]
+    if missing:
+        raise ValueError(f"no such faction in the game or the host: {', '.join(missing)}")
+    if not wanted:
+        left.append("the host has no faction file; name a faction with --faction-id")
+    rows = [{"gene": f"{gene.kind}:{gene.id}", **_faction_row(gene, faction, registry, host, folder / "data" / "variants", heuristic_set, limits or Limits())}
+            for gene in genes for faction in wanted]
+    verdict = verdict_of(rows)
+    return {"verdict": UNKNOWN if left and verdict == PASS else verdict, "claim": "PREDICTED", "rows": rows, "left_out": left}
+
+
+def _list_state(registry: Registry, gene: Gene, faction_id: str, field: str) -> bool:
+    spec = KINDS[gene.kind]
+    ids, tags = _listed(_sources(registry, faction_id), field, spec.key)
+    return gene.id in ids or bool(tags & _entity_tags(getattr(registry, spec.entities).by_id[gene.id]))
+
+
+def _pack(gene: Gene, row: dict[str, Any], registry: Registry, host_id: str, host_version: str | None, heuristic_set: str, today: str) -> dict[str, Any]:
+    spec = KINDS[gene.kind]
+    share = round(len(row["hulls_with_a_legal_fit"]) / len(row["hulls_tried"]), 3)
+    entities = {f"{spec.hash_kind}:{gene.id}": getattr(registry, spec.entities).by_id[gene.id], f"faction:{row['faction']}": registry.factions.by_id.get(row["faction"])}
+    pack: dict[str, Any] = {
+        "manifest": {"schema_version": "1.0", "pack_version": "0.1.0", "target_faction_id": row["faction"], "target_mod_id": host_id,
+                     "target_mod_version": host_version, "source_hashes": {key: entity.source_hash for key, entity in entities.items() if entity and entity.source_hash},
+                     "authored_date": today, "authorship_method": "TOOL_PROPOSED"},
+        "faction": {"traits": []},
+        "approved_equipment": [{"id": gene.id, "kind": spec.pack_kind, "basis": ["MECHANICAL_ANALYSIS"], "confidence": share,
+                                "notes": f"confidence is the share of tried hulls with a legal fit: {len(row['hulls_with_a_legal_fit'])} of {len(row['hulls_tried'])}"}],
+    }
+    if gene.kind == "hull":
+        builds = [build for build in infer_build_archetypes(registry.hulls.by_id[gene.id], registry, heuristic_set) if build.maturity == "VIABLE"]
+        if builds:
+            pack["hull_archetypes"] = [{"hull_id": gene.id, "preferred_roles": list(dict.fromkeys(profile_id_for_build(build.build_id) for build in builds)),
+                                        "basis": ["MECHANICAL_ANALYSIS"], "confidence": round(builds[0].compatibility, 3)}]
+    return pack
+
+
+def propose_knowledge(result: dict[str, Any], registry: Registry, *, host_id: str, host_version: str | None, heuristic_set: str, today: str) -> list[dict[str, Any]]:
+    """For each faction with a legal fit: what its lists would need, and a knowledge pack a person may copy out and approve."""
+    proposals = []
+    for row in result["rows"]:
+        if row["outcome"] != LEGAL:
+            continue
+        gene = Gene(*row["gene"].split(":", 1))
+        spec = KINDS[gene.kind]
+        known, priority = _list_state(registry, gene, row["faction"], spec.known), _list_state(registry, gene, row["faction"], spec.priority)
+        proposals.append({
+            "status": "PROPOSED", "gene": row["gene"], "faction": row["faction"],
+            "known_list": {"list": spec.known, "key": spec.key, "id": gene.id, "state": "ALREADY_LISTED" if known else "PROPOSED"},
+            "priority_list": {"list": spec.priority, "key": spec.key, "id": gene.id, "state": "ALREADY_LISTED" if priority else "NOT_PROPOSED",
+                              "why": "" if priority else "it makes the faction field this before its other equipment: a design choice for a person"},
+            "pack": _pack(gene, row, registry, host_id, host_version, heuristic_set, today),
+        })
+    return proposals

@@ -1,5 +1,12 @@
 # Work log
 
+## 2026-12-30 - Legal variants for an inserted gene, and two faults found on the way (BridgeForge 94.G5, 110.1)
+
+- `gene-variants` reads a BridgeForge gene manifest and a host mod and writes legal variants per faction plus a faction-knowledge proposal. Tests: `tests/test_gene_contract.py`, `tests/test_gene_variants.py`.
+- **Exported `.variant` files did not fit the game's loader.** They named hull mods under `mods` (the loader reads `hullMods` only), gave point defence the mode `AUTOFIRE` (the loader takes LINKED or ALTERNATING, and `autofire` as a boolean) and left `fluxVents`/`fluxCapacitors` out when nothing was allocated (it requires both). Evidence: javap of 0.98.5a-RC10 `HullVariantSpec(JSONObject)`. This holds for `export` and for saved editable retrofits. A file exported before this change must be exported again; the exporter refuses to replace a differing file, so remove the old one first. Test: `tests/test_output.py`.
+- **A mod's faction patch without an `id` was taken for a new faction** when the patched file's name is not its faction's id (true of two of the game's own files). It now gets the id of the file it patches, in full and incremental scans. Test: `FactionPatchTests`.
+- Knowledge packs may say `TOOL_PROPOSED` as their authorship.
+
 ## 2026-11-22 - Roadmap currency (documentation only)
 
 - Recorded the calibration review as deprioritised (owner approval 2026-11-22; commands and data kept); marked the first acceptance baseline done (2026-10-20, PR #3) and named the remaining person-run step, a re-baseline after the version normalization; fixed drift (phase 58 now waits on BridgeForge 94.G5, refactor PR #14 recorded as merged); left "Proposed ideas" item 1 unticked with what remains (S5, S6, the S4 GUI save list); set `gates.json` `voidsmith-check-mod-bf` to PASS on the 2026-11-22 read-only `check-mod` run; recorded the S4 GUI save list as the next offline step and that the Workshop accepts 0.98a-RC8 saves only while BridgeForge's live rig is 0.98.5a-RC7 (`SUPPORTED_VERSION` unchanged). No code, tests or behaviour changed.

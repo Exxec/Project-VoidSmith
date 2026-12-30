@@ -1066,6 +1066,7 @@ KnowledgePackManifest
     authoring_method:
         HUMAN_CURATED
         AI_ASSISTED_REVIEW
+        TOOL_PROPOSED
         IMPORTED_GUIDE
         MIXED
     status:

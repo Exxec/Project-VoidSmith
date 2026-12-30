@@ -24,7 +24,7 @@
   "$defs": {
     "authorshipMethod": {
       "type": "string",
-      "enum": ["HUMAN_AUTHORED", "AI_ASSISTED_REVIEW", "AI_GENERATED"]
+      "enum": ["HUMAN_AUTHORED", "AI_ASSISTED_REVIEW", "AI_GENERATED", "TOOL_PROPOSED"]
     },
     "basisSource": {
       "type": "string",

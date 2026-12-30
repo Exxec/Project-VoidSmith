@@ -331,6 +331,22 @@ share goes up and down; 2 unusable input. It changes no mod, no target file and 
 voidsmith balance-propose bridgeforge-state/balance/RUN.json --vary limit --verdicts bridgeforge-state/balance/VERDICTS.jsonl
 ```
 
+**`gene-variants GENE --host MOD`** makes variants for a ship, weapon, fighter wing or hull mod BridgeForge put into another mod. GENE is
+BridgeForge's `gene.json`. For each faction the mod has a file for (or each `--faction-id`), it builds fits from what that faction knows plus
+the new piece, and keeps those that carry it and are legal when read back from the file.
+
+- Results go to `genes/<mod>-<gene>` below `--output-dir`: the variants, `legal-variants.json`, and `faction-knowledge.json`, which says
+  what each faction's lists would need. Nothing is added to the mod. To use a proposal, read it and copy its `pack` to a file of its own.
+- Not proposed: a place on a faction's priority list, which is a design choice.
+- A fit without weapons on a ship that has weapon slots does not count; the reason is listed.
+- Everything here is predicted from the files. No battle was played.
+
+Exit code: 0 every faction has a legal variant; 1 one has none; 3 not decided, or no variants can be made for this kind; 2 unusable input.
+
+```powershell
+voidsmith gene-variants gene.json --host "C:/work/host-mod" --starsector-path "C:/Games/Starsector"
+```
+
 ## Unsupported / future work
 
 VoidSmith does not yet simulate combat, run scripts, model all runtime

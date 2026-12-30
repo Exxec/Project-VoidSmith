@@ -424,6 +424,7 @@ class Scanner:
         resolving_started = perf_counter()
         self._emit_progress("RESOLVING_REFERENCES", result, scanned_sources, len(scan_sources))
         self._resolve_skins(result)
+        name_faction_patches(result)
         timings["reference_resolution"] = perf_counter() - resolving_started
         timings["total"] = perf_counter() - started
         result.scan_metrics = ScanMetrics(
@@ -761,6 +762,28 @@ class Scanner:
 
 
 ENABLED_MOD_SETTINGS = ("mods/enabled_mods.json", "settings.json")
+
+
+def name_faction_patches(result: ScanResult) -> None:
+    """Give a faction file without an `id` the id of the same-named file it patches.
+
+    The game merges faction files by path, and a file's name need not be its faction's id (two of the game's own are not, in
+    0.98.5a-RC10). A mod's patch usually leaves the id out; under its file name it would be a new faction that knows nothing else.
+    Left alone when no scanned file of that name declares an id, or two declare different ones.
+    """
+    declared: dict[str, set[str]] = {}
+    for faction in result.factions:
+        if "id" in faction.raw:
+            declared.setdefault(faction.source_path.name.casefold(), set()).add(faction.id)
+
+    def named(faction: Faction) -> Faction:
+        ids = declared.get(faction.source_path.name.casefold(), set())
+        if "id" in faction.raw or len(ids) != 1:
+            return faction
+        faction_id = next(iter(ids))
+        return replace(faction, id=faction_id, name=faction_id if faction.name == faction.id else faction.name)
+
+    result.factions = [named(faction) for faction in result.factions]
 
 
 def enabled_mods_candidates(game_root: Path) -> tuple[Path, ...]:
