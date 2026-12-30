@@ -369,7 +369,16 @@ BASELINE_0_14 = HeuristicSet(
 )
 
 
-REGISTRY = MappingProxyType({BASELINE_0_1.identifier: BASELINE_0_1, BASELINE_0_2.identifier: BASELINE_0_2, BASELINE_0_3.identifier: BASELINE_0_3, BASELINE_0_4.identifier: BASELINE_0_4, BASELINE_0_5.identifier: BASELINE_0_5, BASELINE_0_6.identifier: BASELINE_0_6, BASELINE_0_7.identifier: BASELINE_0_7, BASELINE_0_8.identifier: BASELINE_0_8, BASELINE_0_9.identifier: BASELINE_0_9, BASELINE_0_10.identifier: BASELINE_0_10, BASELINE_0_11.identifier: BASELINE_0_11, BASELINE_0_12.identifier: BASELINE_0_12, BASELINE_0_13.identifier: BASELINE_0_13, BASELINE_0_14.identifier: BASELINE_0_14})
+BASELINE_0_15 = HeuristicSet(
+    identifier="baseline_0.15",
+    values=MappingProxyType({**BASELINE_0_14.values, "flux_vent_dissipation_enabled": 1.0}),
+    metadata=MappingProxyType({**BASELINE_0_14.metadata,
+        "flux_vent_dissipation_enabled": HeuristicMetadata("Gate flag, opt-in: scoring's flux_sustainability adds the dissipation of the variant's installed vents to the hull's own. Absent under every earlier set, which judge the bare hull.", "flag (1.0 = enabled)", ("all scored profiles",), "flag"),
+    }),
+)
+
+
+REGISTRY = MappingProxyType({BASELINE_0_1.identifier: BASELINE_0_1, BASELINE_0_2.identifier: BASELINE_0_2, BASELINE_0_3.identifier: BASELINE_0_3, BASELINE_0_4.identifier: BASELINE_0_4, BASELINE_0_5.identifier: BASELINE_0_5, BASELINE_0_6.identifier: BASELINE_0_6, BASELINE_0_7.identifier: BASELINE_0_7, BASELINE_0_8.identifier: BASELINE_0_8, BASELINE_0_9.identifier: BASELINE_0_9, BASELINE_0_10.identifier: BASELINE_0_10, BASELINE_0_11.identifier: BASELINE_0_11, BASELINE_0_12.identifier: BASELINE_0_12, BASELINE_0_13.identifier: BASELINE_0_13, BASELINE_0_14.identifier: BASELINE_0_14, BASELINE_0_15.identifier: BASELINE_0_15})
 
 
 def get_heuristic_set(identifier: str) -> HeuristicSet:

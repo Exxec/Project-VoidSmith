@@ -471,3 +471,12 @@ It can improve the ranking of an already eligible individual addition, but
 cannot create a candidate, a need, a legality result, or a fleet-quantity
 recommendation. Access affinity remains a small quality preference only after
 the hard access-policy gate has admitted a candidate.
+
+## 16. Installed Vents In Flux Sustainability
+
+`baseline_0.15` adds `flux_vent_dissipation_enabled = 1.0`, an opt-in gate. When present, `scoring/candidate_score.py`'s
+`flux_sustainability` adds the dissipation of the variant's installed vents (`adapters.flux_unit_cost()`, 10 each) to the
+hull's own. Every earlier set judges the bare hull, so a fit with 30 vents scores there as if it had none. No weight,
+target or threshold differs from `baseline_0.14`. A hullmod that multiplies the whole dissipation is understated, never
+overstated: vents are added after its effect. `gene-variants` uses this set by default, since it compares fits that trade
+guns for vents; the default elsewhere stays `baseline_0.7`.

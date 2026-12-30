@@ -1,5 +1,12 @@
 # Work log
 
+## 2026-12-30 - Fits for a gene are refined and ranked (BridgeForge 110.1)
+
+- `gene-variants` improves each legal fit by up to `--max-changes` changes and ranks the fits by predicted score (`generation/gene_refine.py`). It uses the existing bounded search, `improve_quality`, which can now be held to a list of equipment, fill empty slots, swap the same gun in all its slots at once, and spend the leftover points on vents after every change (`QualityLimits`). Without limits it works as before.
+- New opt-in heuristic set `baseline_0.15`: flux sustainability counts installed vents. No weight or target was changed, and the default elsewhere stays `baseline_0.7`.
+- Swapping like guns together was needed: on a ship with 14 equal guns, one swap moves the score too little to count. Real runs (local, not in git) took 4 to 6 seconds; predicted scores rose from about 46 to 74 and 79 on two composed carriers, and little or not at all on some pilot hulls. Nothing was played.
+- Tests: `tests/test_gene_refine.py`.
+
 ## 2026-12-30 - Flux per second for every weapon (BridgeForge 110.1, SVG-011)
 
 - `weapon_data.csv` states flux per second for beams only. VoidSmith took a blank cell for "not known", so a fit with any gun or missile got no vents or capacitors, and its flux was not scored. The figure is now worked out as the game does, from the shot's cost and the rate of fire (`core/weapon_flux.py`; javap of 0.98.5a-RC10, BridgeForge RC8-117). All 163 of the game's weapons with both files get one, for example 600 for the Gauss Cannon and 0 for missiles. A burst beam's stated figure holds only while it burns, so it goes down.

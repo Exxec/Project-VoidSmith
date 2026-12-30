@@ -338,6 +338,10 @@ the new piece, and keeps those that carry it and are legal when read back from t
 - Results go to `genes/<mod>-<gene>` below `--output-dir`: the variants, `legal-variants.json`, and `faction-knowledge.json`, which says
   what each faction's lists would need. Nothing is added to the mod. To use a proposal, read it and copy its `pack` to a file of its own.
 - Not proposed: a place on a faction's priority list, which is a design choice.
+- Each fit is then improved by at most `--max-changes` changes (default 10; 0 for none) and the fits are ranked by predicted score. A
+  change swaps one gun, swaps the same gun in every slot that holds it, fills an empty slot or adds a protective hull mod, from what the
+  faction knows. The points left go to vents and capacitors again after each. The new piece always stays. The file lists every change and
+  the score before it. A higher score is an estimate from the figures, not a fight won.
 - A fit without weapons on a ship that has weapon slots does not count; the reason is listed.
 - Not judged: whether a hull mod's own script accepts the ship. The game decides that by running the script.
 - A run that fails changes nothing in the results folder. A variant you edited there is never replaced: move it away and run again.
