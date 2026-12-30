@@ -48,7 +48,7 @@ def refine(variant: Variant, registry: Registry, profile_id: str, *, weapons: se
     start = score_candidate(variant, registry, profile_id, heuristic_set, FLUX_MODE, faction).final_score
     if not max_changes:
         return Refined(variant, start, start, (), False)
-    limits = QualityLimits(frozenset(weapons), frozenset(hullmods), max_changes, fill_empty_mounts=True, swap_alike_mounts=True, finish=with_flux_units(registry, heuristic_set))
+    limits = QualityLimits(frozenset(weapons), frozenset(hullmods), max_changes, fill_empty_mounts=True, swap_alike_mounts=True, keep_components=True, finish=with_flux_units(registry, heuristic_set))
     locked = frozenset(mount for mount, weapon in variant.weapons_by_mount.items() if weapon == gene_weapon)
     found = improve_quality(variant, registry, "BALANCED_IMPROVEMENT", profile_id, heuristic_set, locked_mount_ids=locked, flux_mode=FLUX_MODE, faction=faction, limits=limits)
     if not found.changes:
