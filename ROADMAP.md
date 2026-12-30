@@ -294,3 +294,10 @@ S0-S4 are built. Open, in order:
 1. **S4 GUI save list (next offline step; not built here).** The GUI picks one save folder at a time (`gui/save_workshop.py`, `_choose_save` uses `QFileDialog.getExistingDirectory`), and `api.run_campaign_save_discovery(directory)` (phase 44, metadata-only enumeration of a user-selected folder) has no GUI caller; only `tests/test_campaign_save_discovery.py` calls it. The next slice lets the user select the saves folder, lists the saves it finds with their metadata, and opens one in the existing inspect view. Needs tests with synthetic folders only.
 2. **Supported build.** The Save Workshop accepts 0.98a-RC8 / save format 0.6 only (`SUPPORTED_VERSION` in `campaign/format.py`; anything else is refused `UNSUPPORTED_VERSION`). BridgeForge's live rig is 0.98.5a-RC7. So the Workshop's live checks cannot run on that rig: S5 (does a load recompute an edited `mC`/`mF`/`mP`, the capacity recompute) and the item 79.3 GUI copy-load (`voidsmith save verify-ingame`) wait on the owner's answer to which build they play. `SUPPORTED_VERSION` is deliberately not changed; qualifying another build is a separate evidence step.
 3. **S5** (live capacity recompute) and **S6** (the owner's decision whether the write flag ships on) follow item 2 and stay open.
+
+## Learning balance from played battles (BridgeForge 110.9 c and d, 2026-12-30)
+
+`balance-propose` (`analysis/balance_fit.py`) reads BridgeForge's balance records and proposes; it never tunes. Built: a rising or falling fit with
+its uncertainty from repeated battles, a refusal when too little was repeated, the next battle to play, and people's verdicts against the
+target file's bounds, carried over from other subjects as a labelled first guess. Tested on invented data with a known answer
+(`tests/test_balance_fit.py`). Open: its first real proposal, which needs repeated battles; none of the recorded ones was repeated.

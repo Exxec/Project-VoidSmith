@@ -307,6 +307,25 @@ never belongs in the repository):
 - `calibration propose SHEET` measures registered heuristic sets against APPROVED rows only and writes a report and an unregistered
   candidate stub under `generated/calibration-proposals` (or `--output-dir`). Registering a set stays a manual, documented step.
 
+**`balance-propose RECORD`** learns from battles that were really played. BridgeForge plays them and writes the record (`balance-record`);
+VoidSmith simulates no combat. For the number named with `--vary` it says which value most likely gets the wanted rating (`--goal`,
+default `balanced`), how sure that is, the range that is as sure, and the battle to play next. The battle in which a setting is
+strongest decides its rating, as in BridgeForge.
+
+- It assumes only that the share rises, or falls, all along the number. Between two played values the result may lie anywhere
+  between theirs; outside the played values nothing is claimed.
+- It needs at least three played values and six repeated battles. With fewer it lists the battles that are missing and names no value.
+- `--verdicts VERDICTS.jsonl` compares what people said (too weak, right, too strong) with the bounds in the target file and names the
+  ones that look wrong. With no verdict on this subject, those on other subjects serve as a first guess, and the output says so.
+- `--json` prints it all; `--output-dir generated` also writes `balance/<record>.proposal.json` there (it names mods: keep it local).
+
+Exit code: 0 every group has a proposal of at least 95%; 3 more battles are needed; 1 the goal is out of reach of the played values, or the
+share goes up and down; 2 unusable input. It changes no mod, no target file and no heuristic.
+
+```powershell
+voidsmith balance-propose bridgeforge-state/balance/RUN.json --vary limit --verdicts bridgeforge-state/balance/VERDICTS.jsonl
+```
+
 ## Unsupported / future work
 
 VoidSmith does not yet simulate combat, run scripts, model all runtime
