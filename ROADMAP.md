@@ -282,8 +282,9 @@ Built 2026-12-30: `core/gene_manifest.py` (reader and evidence header, held to B
 what the faction knows, by id or tag, plus the gene. Every variant is read back from its file and validated again. A fit without the
 gene, or without weapons on a hull that has slots, does not count. The proposal keeps its pack one level down, so no command loads it
 until a person copies it out; it never proposes a priority list by itself. A hull mod, weapon and wing are tried on the faction's hulls.
-Run on 2026-12-30 (local, not in git): the pilot's four amalgam hulls and two composed carriers got legal variants. The fits are the
-generator's conservative ones, cheapest first; ranking and refining them is BridgeForge 110.1's next part.
+Run on 2026-12-30 (local, not in git): the pilot's four amalgam hulls and two composed carriers got legal variants. The first
+fits are the generator's conservative ones, cheapest first. Since the same day each is refined within a budget of changes and the fits
+are ranked by predicted score (`generation/gene_refine.py`, BridgeForge 110.1). Whether a better score wins more is for its battles to say.
 
 `carrier-check GENE --host CARRIER` (`generation/carrier_fleet.py`) follows two recorded facts of the game: a faction fields a hull only when
 it knows it and a role gives a variant of it (RC8-54), and a role naming an undefined variant stops loading (RC8-46).

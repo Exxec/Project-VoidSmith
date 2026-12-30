@@ -44,7 +44,7 @@ a fixer here at the same time, not before.
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from dataclasses import replace as dataclass_replace
 from typing import Any
@@ -88,7 +88,7 @@ _SIZE_ORDER = {"SMALL": 1, "MEDIUM": 2, "LARGE": 3}
 
 @dataclass(frozen=True)
 class RefitChange:
-    kind: str  # "WEAPON_REMOVED" | "WEAPON_REPLACED" | "HULLMOD_REMOVED" | "HULLMOD_ADDED" | "FIGHTER_REMOVED" | "VENTS_REDUCED" | "CAPACITORS_REDUCED"
+    kind: str  # "WEAPON_REMOVED" | "WEAPON_REPLACED" | "WEAPON_ADDED" | "HULLMOD_REMOVED" | "HULLMOD_ADDED" | "FIGHTER_REMOVED" | "VENTS_REDUCED" | "CAPACITORS_REDUCED"
     target_id: str  # mount id, hullmod id, or fighter wing id
     old_value: str | None
     new_value: str | None
@@ -474,7 +474,7 @@ def _fix_op_exceeded(variant, registry, heuristics, locked_mounts, locked_hullmo
     current = variant
     changes: list[RefitChange] = []
     while len(changes) < budget:
-        total = _total_op(current, hull, registry)
+        total = total_op(current, hull, registry)
         if total is None or total <= hull.ordnance_points:
             break
         candidates: list[tuple[int, str, str, str]] = []  # (op_cost, kind, target_id, old_value)
@@ -514,7 +514,7 @@ def _fix_op_exceeded(variant, registry, heuristics, locked_mounts, locked_hullmo
     return current, changes
 
 
-def _total_op(variant: Variant, hull, registry: Registry) -> int | None:
+def total_op(variant: Variant, hull, registry: Registry) -> int | None:
     total = 0
     for weapon_id in variant.weapons_by_mount.values():
         weapon = registry.weapons.by_id.get(weapon_id)
@@ -536,6 +536,23 @@ def _total_op(variant: Variant, hull, registry: Registry) -> int | None:
         total += wing.op_cost
     total += ((variant.flux_vents or 0) + (variant.flux_capacitors or 0)) * flux_unit_cost().op_cost_per_unit
     return total
+
+
+@dataclass(frozen=True)
+class QualityLimits:
+    """What a quality search may use (None: anything documented) and what completes each candidate before it is judged.
+
+    With `swap_alike_mounts` one change may also replace the same weapon in every unlocked mount that takes the new one: on a hull with
+    many like guns, changing one of them moves an average score too little to be worth a step. `finish` gets every candidate after its one change, for example to spend the points left on vents and capacitors again; its
+    result is validated and scored like any other.
+    """
+
+    allowed_weapon_ids: frozenset[str] | None = None
+    allowed_hullmod_ids: frozenset[str] | None = None
+    max_changes: int | None = None
+    fill_empty_mounts: bool = False
+    swap_alike_mounts: bool = False
+    finish: Callable[[Variant], Variant] | None = None
 
 
 @dataclass(frozen=True)
@@ -626,6 +643,7 @@ def improve_quality(
     locked_wing_ids: frozenset[str] = frozenset(),
     flux_mode: str = "BALANCED",
     faction: Faction | None = None,
+    limits: QualityLimits | None = None,
 ) -> QualityRefitResult:
     """Quality-improvement refit (HULLMODS_CIVILIAN_AND_REFIT.md section 13's
     other modes): "Improve this existing variant while changing as little
@@ -647,7 +665,11 @@ def improve_quality(
     `locked_wing_ids` is accepted for interface symmetry with
     `fix_legality` but unused: none of the 4 implemented modes generate
     fighter-wing changes.
+
+    `limits` narrows the search (see QualityLimits); without it every
+    documented weapon and verified hullmod may be proposed, as before.
     """
+    limits = limits or QualityLimits()
     if mode == "FIX_LEGALITY":
         raise ValueError("FIX_LEGALITY is handled by fix_legality(), not improve_quality().")
     if mode in UNIMPLEMENTED_QUALITY_MODES:
@@ -656,7 +678,7 @@ def improve_quality(
         raise ValueError(f"Unknown refit mode: {mode}")
 
     heuristics = get_heuristic_set(heuristic_set).values
-    max_changes = int(heuristics["refit_max_changes"])
+    max_changes = int(heuristics["refit_max_changes"]) if limits.max_changes is None else limits.max_changes
     min_gain = heuristics["refit_min_quality_gain"]
     metric_label = "final_score" if mode == "BALANCED_IMPROVEMENT" else _QUALITY_MODE_METRICS[mode]
 
@@ -697,7 +719,8 @@ def improve_quality(
         # without weakening the score contract or accepting an illegal state.
         current_role_progress = _role_match_progress(current, registry, profile_id, heuristics) if mode == "IMPROVE_ROLE_MATCH" else None
         best = None  # (selection, change, new_variant, new_assessment, new_metric)
-        for change, candidate in _quality_moves(current, registry, mode, locked_mount_ids, locked_hullmod_ids, heuristics):
+        for change, moved in _quality_moves(current, registry, mode, locked_mount_ids, locked_hullmod_ids, heuristics, limits):
+            candidate = limits.finish(moved) if limits.finish else moved
             if validate_variant(candidate, registry).result != LegalityResult.LEGAL:
                 continue
             candidate_assessment = _assess(candidate)
@@ -751,7 +774,7 @@ def improve_quality(
     return QualityRefitResult(variant, current, tuple(changes), mode, metric_label, start_metric, current_metric, total_cost, rebuild_recommended, note)
 
 
-def _quality_moves(variant: Variant, registry: Registry, mode: str, locked_mount_ids: frozenset[str], locked_hullmod_ids: frozenset[str], heuristics: Mapping[str, float]):
+def _quality_moves(variant: Variant, registry: Registry, mode: str, locked_mount_ids: frozenset[str], locked_hullmod_ids: frozenset[str], heuristics: Mapping[str, float], limits: QualityLimits):
     """Candidate single-changes for the quality-improvement search.
 
     Weapon-substitution modes explore every mount-eligible weapon on every
@@ -763,6 +786,8 @@ def _quality_moves(variant: Variant, registry: Registry, mode: str, locked_mount
     applicable DEFENSE hullmod addition. It does not infer effects from
     `uiTags` or names: both the source-specific adapter and
     `compute_derived_defense_stats` must positively establish an effect.
+    With `limits.fill_empty_mounts` an empty mount may also get a weapon,
+    and `limits.swap_alike_mounts` adds `_alike_swaps`.
     Legality (the logistics-hullmod cap, OP budget, ...) is left entirely
     to the caller's validate_variant check on each yielded candidate --
     never re-implemented here.
@@ -788,6 +813,8 @@ def _quality_moves(variant: Variant, registry: Registry, mode: str, locked_mount
         for hullmod_id in candidate_ids:
             if hullmod_id in installed or hullmod_id in locked_hullmod_ids or hullmod_id not in registry.hullmods.by_id:
                 continue
+            if limits.allowed_hullmod_ids is not None and hullmod_id not in limits.allowed_hullmod_ids:
+                continue
             new_variant = dataclass_replace(variant, hullmods=variant.hullmods + (hullmod_id,))
             # A table entry is not enough: the hull needs the documented
             # base stat (including the skin fallback) for this exact effect
@@ -803,7 +830,11 @@ def _quality_moves(variant: Variant, registry: Registry, mode: str, locked_mount
 
     weapon_cost = heuristics["refit_cost_weapon_change"]
     mounts = {str(mount.get("id")): mount for mount in hull.weapon_mounts if mount.get("id")}
-    for mount_id, current_weapon_id in variant.weapons_by_mount.items():
+    alike: dict[tuple[str, str], list[str]] = {}
+    places: list[tuple[str, str | None]] = list(variant.weapons_by_mount.items())
+    if limits.fill_empty_mounts:
+        places += [(mount_id, None) for mount_id in mounts if mount_id not in variant.weapons_by_mount]
+    for mount_id, current_weapon_id in places:
         if mount_id in locked_mount_ids or mount_id in hull.built_in_weapons:
             continue
         mount = mounts.get(mount_id)
@@ -816,6 +847,8 @@ def _quality_moves(variant: Variant, registry: Registry, mode: str, locked_mount
         for weapon in registry.weapons.by_id.values():
             if weapon.id == current_weapon_id or weapon.ordnance_points is None:
                 continue
+            if limits.allowed_weapon_ids is not None and weapon.id not in limits.allowed_weapon_ids:
+                continue
             if weapon.mount_type is None or weapon.mount_type.upper() not in compatible_types:
                 continue
             if _SIZE_ORDER.get((weapon.size or "").upper(), 99) > mount_size:
@@ -824,8 +857,22 @@ def _quality_moves(variant: Variant, registry: Registry, mode: str, locked_mount
             weapons[mount_id] = weapon.id
             new_variant = dataclass_replace(variant, weapons_by_mount=weapons)
             metric_label = "the overall quality score" if mode == "BALANCED_IMPROVEMENT" else _QUALITY_MODE_METRICS[mode]
-            reason = f"Replaces {current_weapon_id!r} with {weapon.id!r} to improve {metric_label}."
-            yield RefitChange("WEAPON_REPLACED", mount_id, current_weapon_id, weapon.id, reason, weapon_cost), new_variant
+            kind = "WEAPON_REPLACED" if current_weapon_id else "WEAPON_ADDED"
+            reason = (f"Replaces {current_weapon_id!r} with" if current_weapon_id else "Mounts") + f" {weapon.id!r} to improve {metric_label}."
+            yield RefitChange(kind, mount_id, current_weapon_id, weapon.id, reason, weapon_cost), new_variant
+            if current_weapon_id:
+                alike.setdefault((current_weapon_id, weapon.id), []).append(mount_id)
+    if limits.swap_alike_mounts:
+        yield from _alike_swaps(variant, alike, weapon_cost)
+
+
+def _alike_swaps(variant: Variant, alike: Mapping[tuple[str, str], list[str]], weapon_cost: float) -> Iterator[tuple[RefitChange, Variant]]:
+    """One weapon for another in every mount that holds it and takes the other; the cost is that of all the single changes."""
+    for (old, new), mount_ids in alike.items():
+        if len(mount_ids) > 1:
+            weapons = {**variant.weapons_by_mount, **dict.fromkeys(mount_ids, new)}
+            reason = f"Replaces {old!r} with {new!r} in {len(mount_ids)} mounts at once to improve the quality score."
+            yield RefitChange("WEAPON_REPLACED", "+".join(mount_ids), old, new, reason, weapon_cost * len(mount_ids)), dataclass_replace(variant, weapons_by_mount=weapons)
 
 
 def _build_fixers(substitution_mode: str, requesting_faction_id: str | None, heuristic_set: str) -> tuple[_Fixer, ...]:

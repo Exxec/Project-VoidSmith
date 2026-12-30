@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from starsector_variant_generator.adapters import flux_unit_cost
 from starsector_variant_generator.analysis.civilian import (
     compute_derived_civilian_stats,
 )
@@ -134,7 +135,7 @@ def _combat_adjusted_ranges(
 
 def _flux_component(
     hull: Hull, weapons: list[Weapon], heuristics: dict[str, float], flux_mode: str,
-    hullmod_ids: tuple[str, ...] = (), registry: Registry | None = None,
+    hullmod_ids: tuple[str, ...] = (), registry: Registry | None = None, vents: int = 0,
 ) -> tuple[float | None, str | None]:
     if hull.flux_dissipation is None:
         return None, "Hull flux dissipation is not parsed: flux_sustainability is not evaluated."
@@ -170,6 +171,14 @@ def _flux_component(
             shield_upkeep = adjusted_upkeep if adjusted_upkeep is not None else shield_upkeep
             if su_note:
                 adjustment_notes.append(su_note)
+
+    if "flux_vent_dissipation_enabled" in heuristics and vents:
+        # Opt-in only (baseline_0.15+): earlier sets judge the bare hull.
+        # Added after any hullmod effect, as the game adds vents to the
+        # hull's own dissipation; a hullmod that multiplies the total is
+        # then understated, never overstated.
+        flux_dissipation += vents * flux_unit_cost().dissipation_per_vent
+        adjustment_notes.append(f"{vents} installed vent(s) counted.")
 
     weapon_flux_per_second = sum(weapon.flux_per_second or 0.0 for weapon in weapons)
     sustained_flux_load = weapon_flux_per_second + shield_upkeep
@@ -303,7 +312,7 @@ def score_candidate(
     if weight_overrides:
         explanation.append(f"Scoring weight override(s) applied: {', '.join(f'{key}={value}' for key, value in sorted(weight_overrides.items()))}.")
 
-    flux_score, flux_note = _flux_component(hull, weapons, heuristics, flux_mode, variant.hullmods, registry)
+    flux_score, flux_note = _flux_component(hull, weapons, heuristics, flux_mode, variant.hullmods, registry, variant.flux_vents or 0)
     if flux_note:
         explanation.append(flux_note)
 

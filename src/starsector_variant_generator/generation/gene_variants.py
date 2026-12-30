@@ -2,7 +2,8 @@
 
 Input: the gene's manifest (`core/gene_manifest.py`) and a scan of the game plus the host mod. For each faction the host has a file for,
 fits are generated from what that faction knows (ids and tags, over every source of the faction) plus the gene itself. A fit counts only
-when it carries the gene and validation, run again on the file as written, calls it LEGAL. Static evidence only: PREDICTED, never played.
+when it carries the gene and validation, run again on the file as written, calls it LEGAL. Each fit is refined within a budget
+(`gene_refine`) and the fits are ranked by their predicted score. Static evidence only: PREDICTED, never played.
 Nothing here changes the host, a faction file or a knowledge pack; the proposal is a document for a person.
 """
 from __future__ import annotations
@@ -25,9 +26,9 @@ from starsector_variant_generator.generation.candidate import (
     generate_build_archetype_candidates,
     generate_candidate_alternatives,
 )
+from starsector_variant_generator.generation.gene_refine import refine
 from starsector_variant_generator.output.writer import write_variant
 from starsector_variant_generator.parsers.entities import variant_from_file
-from starsector_variant_generator.scoring.candidate_score import score_candidate
 from starsector_variant_generator.validation.legality import LegalityResult, validate_variant
 
 LEGAL, NONE_LEGAL, NOT_DETERMINABLE, NO_CARRIER, UNARMED = "LEGAL", "NONE_LEGAL", "NOT_DETERMINABLE", "NO_CARRIER", "UNARMED"
@@ -66,6 +67,7 @@ class Gene:
 class Limits:
     per_hull: int = 3
     hulls: int = 5
+    changes: int = 10
 
 
 def _under(entity: Entity, root: Path) -> bool:
@@ -241,7 +243,8 @@ def _faction_row(gene: Gene, faction_id: str, registry: Registry, host: Path, fo
     hulls = _hulls_for(gene, registry, faction_id, host)
     tried = hulls[:limits.hulls]
     faction = registry.resolve_faction(faction_id)
-    made: dict[str, dict[str, Any]] = {}  # two builds of one profile can give the same fit
+    known = {kind: known_ids(registry, faction_id, kind) | ({gene.id} if gene.kind == kind else set()) for kind in ("weapon", "hullmod")}
+    made: dict[tuple[Any, ...], tuple[Variant, dict[str, Any]]] = {}  # two builds, or two fits refined, can end as the same fit
     with_legal: list[str] = []
     reasons: list[str] = []
     unclear = unarmed = False
@@ -250,7 +253,7 @@ def _faction_row(gene: Gene, faction_id: str, registry: Registry, host: Path, fo
         if not fits:
             reasons.append(f"{hull.id}: no fit with {gene.kind}:{gene.id} within its ordnance points and slots")
         for profile, fit in fits:
-            variant = replace(fit.variant, id=_variant_id(gene, faction_id, fit.variant))
+            variant = fit.variant
             verdict = validate_variant(variant, registry)
             if verdict.result is not LegalityResult.LEGAL:
                 unclear |= verdict.result is LegalityResult.NOT_DETERMINABLE
@@ -260,15 +263,20 @@ def _faction_row(gene: Gene, faction_id: str, registry: Registry, host: Path, fo
                 unarmed = True
                 reasons.append(f"{hull.id}: no fit was found with a weapon the faction knows, only an unarmed one")
                 continue
-            score = score_candidate(variant, registry, profile, heuristic_set, "BALANCED", faction).final_score
-            path = _write_checked(variant, registry, folder)
-            row = {"variant": variant.id, "hull": hull.id, "profile": profile, "legality": LEGAL, "predicted_score": score,
-                   "file": path.relative_to(folder.parents[1]).as_posix(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
-            if variant.id not in made or (score or 0.0) > (made[variant.id]["predicted_score"] or 0.0):
-                made[variant.id] = row
+            better = refine(variant, registry, profile, weapons=known["weapon"], hullmods=known["hullmod"], gene_weapon=gene.id if gene.kind == "weapon" else None,
+                            heuristic_set=heuristic_set, faction=faction, max_changes=limits.changes)
+            variant = replace(better.variant, id=_variant_id(gene, faction_id, better.variant))
+            row = {"variant": variant.id, "hull": hull.id, "profile": profile, "legality": LEGAL, "predicted_score": better.score,
+                   "refined": {"score_before": better.start_score, "changes": list(better.changes), "stopped_at_limit": better.stopped_at_limit}}
+            fitted = (hull.id, *sorted(variant.weapons_by_mount.items()), tuple(sorted(variant.hullmods)), variant.fighter_wings, variant.flux_vents, variant.flux_capacitors)
+            if fitted not in made or (better.score or 0.0) > (made[fitted][1]["predicted_score"] or 0.0):
+                made[fitted] = variant, row
             if hull.id not in with_legal:
                 with_legal.append(hull.id)
-    variants = sorted(made.values(), key=lambda row: (-(row["predicted_score"] or 0.0), row["variant"]))
+    variants = []
+    for rank, (variant, row) in enumerate(sorted(made.values(), key=lambda pair: (-(pair[1]["predicted_score"] or 0.0), pair[0].id)), 1):
+        path = _write_checked(variant, registry, folder)
+        variants.append({"rank": rank, **row, "file": path.relative_to(folder.parents[1]).as_posix(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
     outcome = LEGAL if variants else NO_CARRIER if not tried else NOT_DETERMINABLE if unclear else UNARMED if unarmed else NONE_LEGAL
     if not tried:
         reasons.append(f"the faction knows no hull that can carry {gene.kind}:{gene.id}")
