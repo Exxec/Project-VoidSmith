@@ -29,6 +29,7 @@ from starsector_variant_generator.core.models import (
 )
 from starsector_variant_generator.core.mod_version import normalize_mod_version
 from starsector_variant_generator.core.safeio import atomic_write_bytes
+from starsector_variant_generator.core.weapon_flux import derived_flux_per_second
 from starsector_variant_generator.parsers.common import csv_rows, json_file
 from starsector_variant_generator.parsers.entities import (
     faction_from_file,
@@ -70,7 +71,7 @@ class SourceScanFragment:
 # ``marshal`` snapshots are local implementation caches, not exchange files:
 # Python-major/minor-specific encoding is intentional. They avoid paying JSON
 # parse/serialization cost for thousands of already-normalized local records.
-SOURCE_CACHE_SCHEMA = f"source-scan-cache-6-py{sys.version_info.major}.{sys.version_info.minor}"
+SOURCE_CACHE_SCHEMA = f"source-scan-cache-7-py{sys.version_info.major}.{sys.version_info.minor}"
 
 
 class Scanner:
@@ -753,10 +754,12 @@ class Scanner:
             fields = fields_by_id[weapon.id]
             raw = dict(weapon.raw)
             raw["weapon_spec"] = fields
+            flux = derived_flux_per_second(weapon.raw, fields)
             result.weapons[index] = replace(
                 weapon,
                 mount_type=fields.get("type", weapon.mount_type),
                 size=fields.get("size", weapon.size),
+                flux_per_second=weapon.flux_per_second if flux is None else flux,
                 raw=raw,
             )
 

@@ -523,7 +523,7 @@ def _build_candidate(
 # by _build_candidate / select_hullmods / allocate_vents_and_capacitors) ever
 # change value or coverage -- mirrors GAP_RECOMMENDATION_ADAPTER_VERSION in
 # analysis/gap_recommendation.py for the same reason.
-CANDIDATE_GENERATION_ADAPTER_VERSION = "vanilla_static_adapters-2"  # 2: vents and capacitors for mod ships too (2026-12-30)
+CANDIDATE_GENERATION_ADAPTER_VERSION = "vanilla_static_adapters-3"  # 2: vents and capacitors for mod ships too; 3: flux per second worked out (2026-12-30)
 
 
 def _candidate_generation_entity_hashes(hull_id: str, registry: Registry) -> tuple[str, ...] | None:

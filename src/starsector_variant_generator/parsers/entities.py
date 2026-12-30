@@ -27,11 +27,16 @@ def weapon_spec_fields(path: Path) -> dict[str, str]:
     Weapon specs can contain engine constants that are not JSON. This lexical
     extraction deliberately avoids interpreting those constants. Sprite paths
     are preserved only as local resource references for the GUI; they do not
-    affect fitting, legality, or scoring.
+    affect fitting, legality, or scoring. `specClass`, `barrelMode` and
+    `barrels` (the number of points in `turretOffsets`) go into the weapon's
+    flux per second (core/weapon_flux.py).
     """
-    text = path.read_text(encoding="utf-8-sig")
-    keys = "id|type|size|turretSprite|hardpointSprite"
-    return {key: value for key, value in re.findall(rf'"({keys})"\s*:\s*"([^"]+)"', text)}
+    text = re.sub(r"#[^\n]*", "", path.read_text(encoding="utf-8-sig"))
+    keys = "id|type|size|turretSprite|hardpointSprite|specClass|barrelMode"
+    fields = {key: value for key, value in re.findall(rf'"({keys})"\s*:\s*"([^"]+)"', text)}
+    offsets = re.search(r'"turretOffsets"\s*:\s*\[([^\]]*)\]', text)
+    points = len([part for part in offsets[1].split(",") if part.strip()]) // 2 if offsets else 0
+    return {**fields, "barrels": str(points)} if points else fields
 
 
 def hull_from_row(row: dict[str, str], source_mod: str, path: Path, ship_path: Path | None = None, *, numeric_warnings: list[dict[str, object]] | None = None) -> Hull:

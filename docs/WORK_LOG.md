@@ -1,5 +1,11 @@
 # Work log
 
+## 2026-12-30 - Flux per second for every weapon (BridgeForge 110.1, SVG-011)
+
+- `weapon_data.csv` states flux per second for beams only. VoidSmith took a blank cell for "not known", so a fit with any gun or missile got no vents or capacitors, and its flux was not scored. The figure is now worked out as the game does, from the shot's cost and the rate of fire (`core/weapon_flux.py`; javap of 0.98.5a-RC10, BridgeForge RC8-117). All 163 of the game's weapons with both files get one, for example 600 for the Gauss Cannon and 0 for missiles. A burst beam's stated figure holds only while it burns, so it goes down.
+- **Scores and generated fits change** wherever a gun is mounted: flux now counts. No weight or threshold was changed. The caches of scans, fits and gap advice start again.
+- Weapons without a readable `.wpn` file keep the file's own figure, or none. Tests: `tests/test_weapon_flux.py`.
+
 ## 2026-12-30 - Legal variants for an inserted gene, and two faults found on the way (BridgeForge 94.G5, 110.1)
 
 - `gene-variants` reads a BridgeForge gene manifest and a host mod and writes legal variants per faction plus a faction-knowledge proposal. Tests: `tests/test_gene_contract.py`, `tests/test_gene_variants.py`.
