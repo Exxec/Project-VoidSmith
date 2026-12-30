@@ -70,10 +70,8 @@ def allocate_vents_and_capacitors(
 
     Step 3/4 of the formal spec's generation pipeline ("Add vents until
     target flux ratio or max vents reached. Add capacitors with remaining OP
-    according to profile."). Only allocates anything when the hull's source
-    mod has a documented flux-unit-cost table (adapters.flux_unit_cost) and
-    hull/weapon flux data is complete -- an allocation built on undocumented
-    or incomplete data could hand back a candidate that then fails Tier
+    according to profile."). Only allocates anything when hull/weapon flux
+    data is complete -- an allocation built on incomplete data could hand back a candidate that then fails Tier
     1.1's own legality check for reasons this function could have predicted
     and avoided. See docs/ROADMAP.md Tier 4.
 
@@ -96,9 +94,7 @@ def allocate_vents_and_capacitors(
     core/heuristics.py metadata and HEURISTICS.md entry for the full
     rationale and the same-stat-stacking fallback.
     """
-    cost = flux_unit_cost(hull.source_mod)
-    if cost is None:
-        return VentCapAllocation(0, 0, 0, f"No documented flux-unit cost for source mod {hull.source_mod!r}; no vents/capacitors allocated.")
+    cost = flux_unit_cost()
     if remaining_op <= 0:
         return VentCapAllocation(0, 0, 0, "No OP remaining after weapons; no vents/capacitors allocated.")
     if hull.flux_dissipation is None or any(weapon.flux_per_second is None for weapon in weapons):

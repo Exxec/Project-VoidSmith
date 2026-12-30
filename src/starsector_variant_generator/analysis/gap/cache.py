@@ -32,7 +32,7 @@ from .models import AcquisitionRecommendation, CapabilityGap, GapRecommendationR
 # effect values or coverage ever change, the same way
 # `hullmod_static_analysis.API_EFFECT_REGISTRY_VERSION` versions the
 # separate, Java-derived hullmod registry.
-GAP_RECOMMENDATION_ADAPTER_VERSION = "vanilla_static_adapters-1"
+GAP_RECOMMENDATION_ADAPTER_VERSION = "vanilla_static_adapters-2"  # 2: vents and capacitors for mod ships too (2026-12-30)
 
 
 def _registry_wide_entity_hashes(registry: Registry) -> tuple[str, ...] | None:

@@ -35,10 +35,13 @@ def hullmod_incompatibility_pairs(source_mod: str) -> tuple[HullmodIncompatibili
     return adapter.INCOMPATIBLE_HULLMOD_PAIRS if adapter is not None else ()
 
 
-def flux_unit_cost(source_mod: str) -> FluxUnitCost | None:
-    """Return the citable vent/capacitor OP-cost table for one source mod, or None if undocumented."""
-    adapter = _ADAPTERS_BY_SOURCE_MOD.get(source_mod)
-    return getattr(adapter, "FLUX_UNIT_COST", None)
+def flux_unit_cost() -> FluxUnitCost:
+    """Return the engine-wide cost and maximum of vents and capacitors.
+
+    Not looked up per source mod: the game's own code adds one ordnance point per vent and per capacitor for every ship, and its
+    maximum depends on the hull size alone. See adapters/vanilla/__init__.py for the evidence.
+    """
+    return vanilla.FLUX_UNIT_COST
 
 
 def logistics_hullmod_effects(source_mod: str) -> tuple[HullmodLogisticsEffect, ...]:
@@ -80,7 +83,7 @@ def combat_hullmod_effects(source_mod: str) -> tuple[HullmodCombatEffect, ...]:
 def max_logistics_hullmods() -> int:
     """Return the engine-wide cap on logistics-tagged hullmods per ship.
 
-    Unlike hullmod_incompatibility_pairs/flux_unit_cost, this is not looked
+    Unlike hullmod_incompatibility_pairs, this is not looked
     up per source_mod: it is a single engine setting (settings.json's
     maxLogisticsHullmods), not something an individual hull's source mod
     can vary. See adapters/vanilla/__init__.py for the citation.
