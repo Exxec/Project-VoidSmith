@@ -543,7 +543,8 @@ class QualityLimits:
     """What a quality search may use (None: anything documented) and what completes each candidate before it is judged.
 
     With `swap_alike_mounts` one change may also replace the same weapon in every unlocked mount that takes the new one: on a hull with
-    many like guns, changing one of them moves an average score too little to be worth a step. `finish` gets every candidate after its one change, for example to spend the points left on vents and capacitors again; its
+    many like guns, changing one of them moves an average score too little to be worth a step. With `keep_components` a change may
+    not take away what a part of the score needs to be judged: a gun of unknown flux would raise the average by leaving flux out. `finish` gets every candidate after its one change, for example to spend the points left on vents and capacitors again; its
     result is validated and scored like any other.
     """
 
@@ -552,6 +553,7 @@ class QualityLimits:
     max_changes: int | None = None
     fill_empty_mounts: bool = False
     swap_alike_mounts: bool = False
+    keep_components: bool = False
     finish: Callable[[Variant], Variant] | None = None
 
 
@@ -708,9 +710,6 @@ def improve_quality(
     changes: list[RefitChange] = []
     rebuild_recommended = False
     while True:
-        if len(changes) >= max_changes:
-            rebuild_recommended = True
-            break
         # The public role_match metric is deliberately all-or-nothing: it
         # cannot increase until the final out-of-range weapon is replaced.
         # For that mode alone, rank legal moves by their documented-range
@@ -726,6 +725,8 @@ def improve_quality(
             candidate_assessment = _assess(candidate)
             candidate_metric = _metric_value(candidate_assessment, mode)
             if candidate_metric is None:
+                continue
+            if limits.keep_components and set(current_assessment.components) - set(candidate_assessment.components):
                 continue
             if mode == "REDUCE_FLUX" and (
                 candidate_assessment.components.get("role_match", 0.0) < current_assessment.components.get("role_match", 0.0)
@@ -759,6 +760,9 @@ def improve_quality(
             if best is None or selection > best[0]:
                 best = (selection, change, candidate, candidate_assessment, candidate_metric)
         if best is None:
+            break
+        if len(changes) >= max_changes:  # only now: a budget that was just enough is not one that stopped the search
+            rebuild_recommended = True
             break
         _, change, current, current_assessment, current_metric = best
         changes.append(change)
@@ -797,7 +801,7 @@ def _quality_moves(variant: Variant, registry: Registry, mode: str, locked_mount
         return
     if mode == "IMPROVE_LOGISTICS":
         hullmod_cost = heuristics["refit_cost_hullmod_change"]
-        installed = set(variant.hullmods)
+        installed = {*variant.hullmods, *hull.built_in_hullmods}
         candidate_ids = sorted({effect.hullmod_id for effect in logistics_hullmod_effects(hull.source_mod)})
         for hullmod_id in candidate_ids:
             if hullmod_id in installed or hullmod_id in locked_hullmod_ids or hullmod_id not in registry.hullmods.by_id:
@@ -808,7 +812,7 @@ def _quality_moves(variant: Variant, registry: Registry, mode: str, locked_mount
 
     if mode == "BALANCED_IMPROVEMENT":
         hullmod_cost = heuristics["refit_cost_hullmod_change"]
-        installed = set(variant.hullmods)
+        installed = {*variant.hullmods, *hull.built_in_hullmods}
         candidate_ids = sorted({effect.hullmod_id for effect in defense_hullmod_effects(hull.source_mod)})
         for hullmod_id in candidate_ids:
             if hullmod_id in installed or hullmod_id in locked_hullmod_ids or hullmod_id not in registry.hullmods.by_id:

@@ -204,6 +204,11 @@ def hullmod_from_row(row: dict[str, str], source_mod: str, path: Path, *, numeri
                    op_cost_by_hull_size={key: value for key, value in costs.items() if value is not None}, raw=dict(row))
 
 
+def _ids(value: object) -> tuple[str, ...]:
+    """A list of ids; a real mod has `"hullMods": null`, which names none."""
+    return tuple(value) if isinstance(value, list) else ()
+
+
 def variant_from_file(path: Path, source_mod: str, *, numeric_warnings: list[dict[str, object]] | None = None) -> Variant:
     raw = json_file(path)
     weapons = raw.get("weaponGroups", [])
@@ -214,7 +219,7 @@ def variant_from_file(path: Path, source_mod: str, *, numeric_warnings: list[dic
                 mount_map.update({str(k): str(v) for k, v in group["weapons"].items()})
     return Variant(id=str(raw.get("variantId", path.stem)), name=str(raw.get("displayName", path.stem)), source_mod=source_mod,
                    source_path=path, hull_id=raw.get("hullId"), weapons_by_mount=mount_map,
-                   hullmods=tuple(raw.get("hullMods", raw.get("mods", []))), fighter_wings=tuple(raw.get("wings", [])),
+                   hullmods=_ids(raw["hullMods"] if "hullMods" in raw else raw.get("mods")), fighter_wings=_ids(raw.get("wings")),
                    flux_vents=optional_int(raw.get("fluxVents"), warnings=numeric_warnings, field="fluxVents"), flux_capacitors=optional_int(raw.get("fluxCapacitors"), warnings=numeric_warnings, field="fluxCapacitors"), raw=raw)
 
 

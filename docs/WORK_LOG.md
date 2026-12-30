@@ -5,6 +5,7 @@
 - `gene-variants` improves each legal fit by up to `--max-changes` changes and ranks the fits by predicted score (`generation/gene_refine.py`). It uses the existing bounded search, `improve_quality`, which can now be held to a list of equipment, fill empty slots, swap the same gun in all its slots at once, and spend the leftover points on vents after every change (`QualityLimits`). Without limits it works as before.
 - New opt-in heuristic set `baseline_0.15`: flux sustainability counts installed vents. No weight or target was changed, and the default elsewhere stays `baseline_0.7`.
 - Swapping like guns together was needed: on a ship with 14 equal guns, one swap moves the score too little to count. Real runs (local, not in git) took 4 to 6 seconds; predicted scores rose from about 46 to 74 and 79 on two composed carriers, and little or not at all on some pilot hulls. Nothing was played.
+- An independent review of about 230 refined fits found none illegal or worse than before, and these faults, now repaired: a gun of unknown flux raised the score by leaving flux out of it; a hull mod built into the hull could be added again for nothing; "stopped at the limit" was also said when the budget was just enough (both are older than this change and concerned every refit); a variant with `"hullMods": null` ended a scan.
 - Tests: `tests/test_gene_refine.py`.
 
 ## 2026-12-30 - Flux per second for every weapon (BridgeForge 110.1, SVG-011)

@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from starsector_variant_generator.core.models import Hull, Hullmod, ScanResult, Variant, Weapon
 from starsector_variant_generator.core.registry import Registry
 from starsector_variant_generator.generation.gene_refine import Refined, refine
 from starsector_variant_generator.generation.refit import improve_quality
+from starsector_variant_generator.parsers.entities import variant_from_file
 from starsector_variant_generator.scoring.candidate_score import score_candidate
 from starsector_variant_generator.validation.legality import LegalityResult, validate_variant
 from tests.test_gene_variants import HULLS, HostCase, manifest
@@ -69,6 +72,30 @@ class RefineTests(unittest.TestCase):
         one = self.refined(fit, {"fair"}, changes=1)
         self.assertEqual((1, True), (len(one.changes), one.stopped_at_limit))
         self.assertFalse(self.refined(fit, {"fair"}).stopped_at_limit)
+
+    def test_a_budget_that_is_just_enough_did_not_stop_the_search(self) -> None:
+        fit = self.fit(A="fair", B="fair", C="fair", D="cheap")
+        found = self.refined(fit, {"fair"}, changes=1)
+        self.assertEqual((("D: cheap -> fair",), False), (found.changes, found.stopped_at_limit))
+
+    def test_a_gun_of_unknown_flux_does_not_win_by_leaving_flux_out(self) -> None:
+        unknown = Weapon("unknown", "unknown", "core", SOURCE, size="SMALL", mount_type="BALLISTIC", ordnance_points=20, range=500)
+        registry = Registry.from_scan(ScanResult(hulls=[self.hull], weapons=[*self.registry.weapons.by_id.values(), unknown]))
+        found = refine(self.fit(A="hungry"), registry, "LINE_BRAWLER", weapons={"unknown"}, hullmods=set(), heuristic_set=VENTS_COUNT, faction=None, max_changes=5)
+        self.assertEqual({"hungry"}, set(found.variant.weapons_by_mount.values()))
+
+    def test_a_built_in_hull_mod_is_not_added_again(self) -> None:
+        hull = replace(self.hull, built_in_hullmods=("heavyarmor",))
+        registry = Registry.from_scan(ScanResult(hulls=[hull], weapons=list(self.registry.weapons.by_id.values()), hullmods=list(self.registry.hullmods.by_id.values())))
+        found = refine(self.fit(A="cheap"), registry, "LINE_BRAWLER", weapons={"cheap"}, hullmods={"heavyarmor"}, heuristic_set=VENTS_COUNT, faction=None, max_changes=5)
+        self.assertEqual((), found.variant.hullmods)
+
+    def test_a_variant_whose_hull_mods_are_null_is_read(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "v.variant"
+            path.write_text('{"variantId": "v", "hullId": "h", "hullMods": null, "wings": null}', encoding="utf-8")
+            read = variant_from_file(path, "core")
+        self.assertEqual(((), ()), (read.hullmods, read.fighter_wings))
 
     def test_a_fit_nothing_improves_is_returned_as_it_was(self) -> None:
         fit = self.fit(A="fair", B="fair", C="fair", D="fair")
