@@ -424,6 +424,7 @@ class Scanner:
         resolving_started = perf_counter()
         self._emit_progress("RESOLVING_REFERENCES", result, scanned_sources, len(scan_sources))
         self._resolve_skins(result)
+        name_faction_patches(result)
         timings["reference_resolution"] = perf_counter() - resolving_started
         timings["total"] = perf_counter() - started
         result.scan_metrics = ScanMetrics(
@@ -761,6 +762,35 @@ class Scanner:
 
 
 ENABLED_MOD_SETTINGS = ("mods/enabled_mods.json", "settings.json")
+
+
+def _faction_key(path: Path) -> str:
+    """A faction file's path below `data/world/factions`: what the game merges by."""
+    whole = path.as_posix().casefold()
+    return whole.rpartition("/data/world/factions/")[2] if "/data/world/factions/" in whole else path.name.casefold()
+
+
+def name_faction_patches(result: ScanResult) -> None:
+    """Give a faction file without an `id` the id of the file it patches: the one at the same path below `data/world/factions`.
+
+    The game merges faction files by path, and a file's name need not be its faction's id (two of the game's own are not, in
+    0.98.5a-RC10). A mod's patch usually leaves the id out; under its file name it would be a new faction that knows nothing else.
+    It keeps its file name as its id when no scanned file at that path declares one, or two declare different ones. The answer depends on
+    what is in `result` only, so call it again after taking sources away.
+    """
+    declared: dict[str, set[str]] = {}
+    for faction in result.factions:
+        if "id" in faction.raw:
+            declared.setdefault(_faction_key(faction.source_path), set()).add(faction.id)
+
+    def named(faction: Faction) -> Faction:
+        if "id" in faction.raw:
+            return faction
+        ids = declared.get(_faction_key(faction.source_path), set())
+        faction_id = next(iter(ids)) if len(ids) == 1 else faction.source_path.stem
+        return replace(faction, id=faction_id, name=faction_id if faction.name == faction.id else faction.name)
+
+    result.factions = [named(faction) for faction in result.factions]
 
 
 def enabled_mods_candidates(game_root: Path) -> tuple[Path, ...]:

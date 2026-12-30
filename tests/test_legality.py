@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 import unittest.mock
+from dataclasses import replace
 from pathlib import Path
 
 from starsector_variant_generator.core.models import (
@@ -166,15 +167,17 @@ class LegalityTests(unittest.TestCase):
         self.assertEqual(LegalityResult.ILLEGAL, assessment.result)
         self.assertIn("FLUX_VENTS_EXCEED_HULL_MAXIMUM", {finding.code for finding in assessment.failures})
 
-    def test_vent_cap_op_is_not_determinable_for_a_mod_hull_without_a_documented_cost(self) -> None:
+    def test_vents_cost_a_mod_ship_what_they_cost_any_ship(self) -> None:
         weapon = Weapon("gun", "Gun", "core", SOURCE, size="SMALL", mount_type="BALLISTIC", ordnance_points=5)
         hull = Hull("hull", "Hull", "fixture_mod", SOURCE, hull_size="FRIGATE", ordnance_points=10,
                     weapon_mounts=({"id": "WS 1", "size": "SMALL", "type": "BALLISTIC"},))
         variant = Variant("v", "V", "fixture_mod", SOURCE, hull_id="hull", weapons_by_mount={"WS 1": "gun"}, flux_vents=2)
         registry = Registry.from_scan(ScanResult(hulls=[hull], weapons=[weapon], variants=[variant]))
         assessment = validate_variant(variant, registry)
-        self.assertEqual(LegalityResult.NOT_DETERMINABLE, assessment.result)
-        self.assertIn("VENT_CAP_OP_UNKNOWN", {finding.code for finding in assessment.uncertainties})
+        self.assertEqual((LegalityResult.LEGAL, ()), (assessment.result, assessment.uncertainties))  # 5 + 2 of 10 points
+        too_many = replace(variant, flux_vents=6)
+        self.assertEqual(["OP_EXCEEDED"], [finding.code for finding in validate_variant(too_many, registry).failures])
+        self.assertEqual({"FLUX_VENTS_EXCEED_HULL_MAXIMUM", "OP_EXCEEDED"}, {finding.code for finding in validate_variant(replace(variant, flux_vents=11), registry).failures})
 
     def test_logistics_hullmod_count_cannot_exceed_the_documented_maximum(self) -> None:
         weapon = Weapon("gun", "Gun", "core", SOURCE, size="SMALL", mount_type="BALLISTIC", ordnance_points=5)

@@ -32,7 +32,7 @@ _REQUIRED_MANIFEST_FIELDS = (
     "schema_version", "pack_version", "target_faction_id",
     "target_mod_id", "authored_date", "authorship_method",
 )
-_AUTHORSHIP_METHODS = frozenset({"HUMAN_AUTHORED", "AI_ASSISTED_REVIEW", "AI_GENERATED"})
+_AUTHORSHIP_METHODS = frozenset({"HUMAN_AUTHORED", "AI_ASSISTED_REVIEW", "AI_GENERATED", "TOOL_PROPOSED"})
 
 # entity-kind prefix in a source_hashes key -> the Registry index it resolves against.
 _HASH_KEY_KINDS = ("faction", "hull", "weapon", "hullmod", "fighter")

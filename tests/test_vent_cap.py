@@ -11,10 +11,15 @@ from starsector_variant_generator.generation.vent_cap import (
 
 
 class VentCapAllocationTests(unittest.TestCase):
-    def test_no_allocation_for_a_source_mod_without_documented_flux_cost(self) -> None:
-        hull = Hull("h", "Hull", "fixture_mod", Path("h"), hull_size="FRIGATE", flux_dissipation=100.0, shield_upkeep=0.0)
-        allocation = allocate_vents_and_capacitors(hull, [], 10, "BALANCED")
-        self.assertEqual((0, 0, 0), (allocation.vents, allocation.capacitors, allocation.op_spent))
+    def test_a_mod_ship_gets_the_same_allocation_as_the_games_own(self) -> None:
+        def given(source: str) -> tuple[int, int, int]:
+            weapon = Weapon("w", "W", source, Path("w"), flux_per_second=150.0)
+            hull = Hull("h", "Hull", source, Path("h"), hull_size="FRIGATE", flux_dissipation=100.0, shield_upkeep=0.0)
+            made = allocate_vents_and_capacitors(hull, [weapon], 10, "BALANCED")
+            return made.vents, made.capacitors, made.op_spent
+
+        self.assertEqual(given("core"), given("fixture_mod"))
+        self.assertGreater(given("core")[2], 0)
 
     def test_no_allocation_with_no_remaining_op(self) -> None:
         hull = Hull("h", "Hull", "core", Path("h"), hull_size="FRIGATE", flux_dissipation=100.0, shield_upkeep=0.0)

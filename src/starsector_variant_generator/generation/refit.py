@@ -446,9 +446,7 @@ def _fix_flux_maximums(variant, registry, heuristics, locked_mounts, locked_hull
     hull = registry.hulls.by_id.get(variant.hull_id or "")
     if hull is None:
         return variant, []
-    flux_cost = flux_unit_cost(hull.source_mod)
-    if flux_cost is None:
-        return variant, []
+    flux_cost = flux_unit_cost()
     vent_cap_cost = heuristics["refit_cost_vent_cap_change"]
     changes = []
     vents, capacitors = variant.flux_vents, variant.flux_capacitors
@@ -536,11 +534,7 @@ def _total_op(variant: Variant, hull, registry: Registry) -> int | None:
         if wing is None or wing.op_cost is None:
             return None
         total += wing.op_cost
-    flux_cost = flux_unit_cost(hull.source_mod)
-    if variant.flux_vents or variant.flux_capacitors:
-        if flux_cost is None:
-            return None
-        total += ((variant.flux_vents or 0) + (variant.flux_capacitors or 0)) * flux_cost.op_cost_per_unit
+    total += ((variant.flux_vents or 0) + (variant.flux_capacitors or 0)) * flux_unit_cost().op_cost_per_unit
     return total
 
 

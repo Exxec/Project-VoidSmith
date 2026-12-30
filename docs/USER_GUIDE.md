@@ -331,6 +331,38 @@ share goes up and down; 2 unusable input. It changes no mod, no target file and 
 voidsmith balance-propose bridgeforge-state/balance/RUN.json --vary limit --verdicts bridgeforge-state/balance/VERDICTS.jsonl
 ```
 
+**`gene-variants GENE --host MOD`** makes variants for a ship, weapon, fighter wing or hull mod BridgeForge put into another mod. GENE is
+BridgeForge's `gene.json`. For each faction the mod has a file for (or each `--faction-id`), it builds fits from what that faction knows plus
+the new piece, and keeps those that carry it and are legal when read back from the file.
+
+- Results go to `genes/<mod>-<gene>` below `--output-dir`: the variants, `legal-variants.json`, and `faction-knowledge.json`, which says
+  what each faction's lists would need. Nothing is added to the mod. To use a proposal, read it and copy its `pack` to a file of its own.
+- Not proposed: a place on a faction's priority list, which is a design choice.
+- A fit without weapons on a ship that has weapon slots does not count; the reason is listed.
+- Not judged: whether a hull mod's own script accepts the ship. The game decides that by running the script.
+- A run that fails changes nothing in the results folder. A variant you edited there is never replaced: move it away and run again.
+- Everything here is predicted from the files. No battle was played.
+
+Exit code: 0 every faction has a legal variant; 1 one has none that fits; 3 not decided (also when a
+file of the mod could not be read, a faction knows no ship for the piece, or the mod does not hold it); 2 unusable input.
+
+```powershell
+voidsmith gene-variants gene.json --host "C:/work/host-mod" --starsector-path "C:/Games/Starsector"
+```
+
+**`carrier-check GENE --host MOD`** asks whether each ship of a mod BridgeForge composed reaches the fleets of the mod's factions. It takes
+the same options.
+
+- A ship is FIELDED when the faction knows it and a fleet role gives one of its variants, NO_ROLE or NOT_KNOWN otherwise.
+- It names role entries nothing defines (the game does not load with one), illegal variants, and roles that hold other ship sizes in the
+  game's own file. It then compares what the faction can do with and without the mod's ships.
+- Parts of another ship, stations and damaged forms are listed as set aside. A ship file it could not judge is listed as left out, and then
+  the result is not a pass.
+- The result is `carrier-fleet.json` in the same folder. Nothing is changed.
+
+Exit code: 0 every ship is fielded without a remark; 1 a ship no faction fields, or a role entry nothing defines; 3 not decided or nothing
+to check; 2 unusable input.
+
 ## Unsupported / future work
 
 VoidSmith does not yet simulate combat, run scripts, model all runtime

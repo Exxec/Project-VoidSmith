@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from starsector_variant_generator.core.models import Hull, ScanResult, Variant, Weapon
+from starsector_variant_generator.core.models import Hull, Hullmod, ScanResult, Variant, Weapon
 from starsector_variant_generator.core.registry import Registry
 from starsector_variant_generator.output.staleness import check_generation_manifest
 from starsector_variant_generator.output.writer import (
@@ -13,6 +13,7 @@ from starsector_variant_generator.output.writer import (
     write_compatibility_mod,
     write_variant,
 )
+from starsector_variant_generator.parsers.entities import variant_from_file
 
 
 class OutputTests(unittest.TestCase):
@@ -26,6 +27,25 @@ class OutputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = write_variant(self.variant, self.registry, Path(temp))
             self.assertEqual("h", json.loads(path.read_text(encoding="utf-8"))["hullId"])
+
+    def test_a_written_variant_has_the_fields_the_games_loader_needs(self) -> None:
+        hull = Hull("h", "Hull", "core", Path("h"), hull_size="FRIGATE", ordnance_points=20, weapon_mounts=(
+            {"id": "A", "type": "BALLISTIC", "size": "SMALL"}, {"id": "B", "type": "BALLISTIC", "size": "SMALL"}))
+        gun = Weapon("gun", "Gun", "core", Path("w"), size="SMALL", mount_type="BALLISTIC", ordnance_points=5)
+        flak = Weapon("flak", "Flak", "core", Path("w"), size="SMALL", mount_type="BALLISTIC", ordnance_points=5, raw={"tags": "PD"})
+        plating = Hullmod("plating", "Plating", "core", Path("m"), op_cost_by_hull_size={"FRIGATE": 2})
+        registry = Registry.from_scan(ScanResult(hulls=[hull], weapons=[gun, flak], hullmods=[plating]))
+        fit = Variant("fit", "Fit", "generated", Path("generated"), hull_id="h", weapons_by_mount={"A": "gun", "B": "flak"}, hullmods=("plating",))
+        with tempfile.TemporaryDirectory() as temp:
+            path = write_variant(fit, registry, Path(temp))
+            written = json.loads(path.read_text(encoding="utf-8"))
+            again = variant_from_file(path, "generated")
+        self.assertEqual((0, 0), (written["fluxVents"], written["fluxCapacitors"]))  # getInt: a missing one stops the load
+        self.assertEqual(["plating"], written["hullMods"])
+        self.assertNotIn("mods", written)  # the loader never reads it
+        self.assertEqual([("LINKED", False, {"A": "gun"}), ("LINKED", True, {"B": "flak"})],
+                         [(group["mode"], group["autofire"], group["weapons"]) for group in written["weaponGroups"]])
+        self.assertEqual((fit.hullmods, fit.weapons_by_mount), (again.hullmods, again.weapons_by_mount))
 
     def test_compatibility_mod_contains_only_generated_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

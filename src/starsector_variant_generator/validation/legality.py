@@ -154,14 +154,10 @@ def validate_variant(variant: Variant, registry: Registry) -> LegalityAssessment
                 "FIGHTER_BAY_CAPACITY_EXCEEDED",
                 f"{len(variant.fighter_wings)} fighter wing(s) assigned but hull {hull.id} has {hull.fighter_bays} documented fighter bay(s).",
             ))
-    flux_cost = flux_unit_cost(hull.source_mod)
+    flux_cost = flux_unit_cost()
     vents = variant.flux_vents or 0
     capacitors = variant.flux_capacitors or 0
-    if flux_cost is None:
-        if vents or capacitors:
-            op_is_complete = False
-            uncertainties.append(LegalityFinding("VENT_CAP_OP_UNKNOWN", f"Vent/capacitor OP cost is not documented for source mod {hull.source_mod!r}."))
-    elif vents or capacitors:
+    if vents or capacitors:
         max_vents = flux_cost.max_vents_by_hull_size.get(hull.hull_size or "")
         max_capacitors = flux_cost.max_capacitors_by_hull_size.get(hull.hull_size or "")
         if max_vents is not None and vents > max_vents:
@@ -178,6 +174,8 @@ def validate_variant(variant: Variant, registry: Registry) -> LegalityAssessment
             failures.append(LegalityFinding("OP_EXCEEDED", f"Total OP {total_op} exceeds hull OP {hull.ordnance_points}."))
         else:
             evidence.append(LegalityFinding("OP_WITHIN_LIMIT", f"Total OP {total_op}/{hull.ordnance_points}."))
+    elif hull.ordnance_points is None and total_weapon_op + total_non_weapon_op > 0:
+        uncertainties.append(LegalityFinding("HULL_OP_UNKNOWN", f"No ordnance points are given for hull {hull.id}."))
     if failures:
         return LegalityAssessment(LegalityResult.ILLEGAL, tuple(failures), tuple(uncertainties), tuple(evidence))
     if uncertainties:

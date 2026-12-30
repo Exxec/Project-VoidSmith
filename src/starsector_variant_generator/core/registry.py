@@ -20,6 +20,21 @@ from starsector_variant_generator.core.models import (
 )
 
 T = TypeVar("T", bound=Entity)
+CLEAR_LIST = "core_clearArray"
+
+
+def merged_list(lists: Iterable[Iterable[str]]) -> list[str]:
+    """One list over several sources of a file, in load order, as the game merges it.
+
+    Entries add up, but a list that starts with "core_clearArray" empties what the sources before it gave
+    (javap of 0.98.5a-RC10 `com.fs.starfarer.loading.LoadingUtils`, the JSON merge, 2026-12-30).
+    """
+    merged: list[str] = []
+    for given in map(list, lists):
+        if given and given[0] == CLEAR_LIST:
+            merged, given = [], given[1:]
+        merged += given
+    return merged
 
 
 @dataclass
@@ -379,10 +394,10 @@ class Registry:
         ))
         return replace(
             base,
-            known_hulls=tuple(sorted({item for faction in candidates for item in faction.known_hulls})),
-            known_weapons=tuple(sorted({item for faction in candidates for item in faction.known_weapons})),
-            known_fighters=tuple(sorted({item for faction in candidates for item in faction.known_fighters})),
-            known_hullmods=tuple(sorted({item for faction in candidates for item in faction.known_hullmods})),
+            known_hulls=tuple(sorted(set(merged_list([faction.known_hulls for faction in candidates])))),
+            known_weapons=tuple(sorted(set(merged_list([faction.known_weapons for faction in candidates])))),
+            known_fighters=tuple(sorted(set(merged_list([faction.known_fighters for faction in candidates])))),
+            known_hullmods=tuple(sorted(set(merged_list([faction.known_hullmods for faction in candidates])))),
         )
 
     def faction_contributing_sources(self, faction_id: str) -> tuple[str, ...]:

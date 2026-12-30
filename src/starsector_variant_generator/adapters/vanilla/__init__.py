@@ -33,6 +33,10 @@ class FluxUnitCost:
 # Ordnance Point"; max table: Frigate 10, Destroyer 20, Cruiser 30, Capital 50),
 # cross-checked against the installed settings.json's dissipation/capacity
 # values matching the same wiki page exactly.
+# It holds for a mod's ships as well: `HullVariantSpec.computeOPCost` adds the
+# two counts for any hull, and `CoreAutofitPlugin.getBaseMax(HullSize)` has only
+# the size to go by (javap of 0.98.5a-RC10, 2026-12-30). An officer's or a
+# player's skills can raise the maximum; that is not in a .variant file.
 FLUX_UNIT_COST = FluxUnitCost(
     op_cost_per_unit=1,
     max_vents_by_hull_size=MappingProxyType({"FRIGATE": 10, "DESTROYER": 20, "CRUISER": 30, "CAPITAL_SHIP": 50}),

@@ -19,7 +19,7 @@ from starsector_variant_generator.core.safeio import (
 from starsector_variant_generator.generation.candidate import (
     generate_conservative_candidate,
 )
-from starsector_variant_generator.output.writer import _weapon_groups, write_variant
+from starsector_variant_generator.output.writer import variant_payload, write_variant
 from starsector_variant_generator.parsers.entities import variant_from_file
 from starsector_variant_generator.validation.legality import (
     LegalityResult,
@@ -130,11 +130,8 @@ def save_editable_variant(variant: Variant, registry: Registry, output_root: Pat
     assessment = validate_variant(variant, registry)
     if assessment.result is not LegalityResult.LEGAL:
         raise ValueError(f"Refusing to save editable retrofit: {assessment.result}")
-    payload: dict[str, object] = {"variantId": variant.id, "displayName": variant.name, "hullId": variant.hull_id, "weaponGroups": _weapon_groups(variant, registry), "mods": list(variant.hullmods), "wings": list(variant.fighter_wings)}
-    if variant.flux_vents is not None: payload["fluxVents"] = variant.flux_vents
-    if variant.flux_capacitors is not None: payload["fluxCapacitors"] = variant.flux_capacitors
     target.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(target, json.dumps(payload, indent=2))
+    atomic_write_text(target, json.dumps(variant_payload(variant, registry), indent=2))
     return target
 
 

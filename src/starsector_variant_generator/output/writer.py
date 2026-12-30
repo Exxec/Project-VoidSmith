@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from starsector_variant_generator.validation.legality import (
 
 
 def _weapon_groups(variant: Variant, registry: Registry) -> list[dict[str, object]]:
-    """Split PD-tagged weapons into an AUTOFIRE group, everything else LINKED.
+    """Split PD-tagged weapons into a group that fires by itself, everything else in a manual one.
 
     Grounded in classify_weapon's existing, already-tested "PD" tag
     (analysis/classification.py) rather than a new inference -- point-defense
@@ -24,6 +25,9 @@ def _weapon_groups(variant: Variant, registry: Registry) -> list[dict[str, objec
     intercepts with them; a single LINKED group would leave the player to
     manually fire PD, which is not what a "conservative, AI-friendly" export
     should hand back. See docs/ROADMAP.md Tier 4 (weapon groups).
+
+    The game's variant loader takes the mode LINKED or ALTERNATING only (Enum.valueOf, no default) and reads firing by itself
+    from the boolean "autofire" (javap of 0.98.5a-RC10 HullVariantSpec(JSONObject), 2026-12-30).
     """
     pd_weapons: dict[str, str] = {}
     other_weapons: dict[str, str] = {}
@@ -33,9 +37,9 @@ def _weapon_groups(variant: Variant, registry: Registry) -> list[dict[str, objec
         (pd_weapons if "PD" in tags else other_weapons)[mount_id] = weapon_id
     groups: list[dict[str, object]] = []
     if other_weapons:
-        groups.append({"mode": "LINKED", "weapons": other_weapons})
+        groups.append({"mode": "LINKED", "autofire": False, "weapons": other_weapons})
     if pd_weapons:
-        groups.append({"mode": "AUTOFIRE", "weapons": pd_weapons})
+        groups.append({"mode": "LINKED", "autofire": True, "weapons": pd_weapons})
     return groups
 
 
@@ -75,29 +79,33 @@ def _write_manifest_if_compatible(path: Path, manifest: dict[str, object]) -> No
     atomic_write_text(path, json.dumps(manifest, indent=2))
 
 
+def variant_payload(variant: Variant, registry: Registry) -> dict[str, object]:
+    """The `.variant` document of a fit, with the fields the game's loader needs.
+
+    HullVariantSpec(JSONObject) of 0.98.5a-RC10 (javap, 2026-12-30) reads hull mods from "hullMods" only (never "mods"), and
+    reads "fluxVents" and "fluxCapacitors" with getInt, which throws when one is missing: a fit without an allocation has 0.
+    """
+    return {
+        "variantId": variant.id,
+        "displayName": variant.name,
+        "hullId": variant.hull_id,
+        "fluxVents": variant.flux_vents or 0,
+        "fluxCapacitors": variant.flux_capacitors or 0,
+        "weaponGroups": _weapon_groups(variant, registry),
+        "hullMods": list(variant.hullmods),
+        "wings": list(variant.fighter_wings),
+    }
+
+
 def write_variant(variant: Variant, registry: Registry, output_dir: Path) -> Path:
     """Write one validated generated variant outside source game/mod directories."""
     assessment = validate_variant(variant, registry)
     if assessment.result != LegalityResult.LEGAL:
         raise ValueError(f"Refusing export: candidate legality is {assessment.result}.")
+    if not variant.id or re.search(r'[<>:"/\\|?*\x00-\x1f]', variant.id):
+        raise ValueError(f"Refusing export: the variant id {variant.id!r} is not usable as a file name.")
     path = output_dir / f"{variant.id}.variant"
-    payload: dict[str, object] = {
-        "variantId": variant.id,
-        "displayName": variant.name,
-        "hullId": variant.hull_id,
-        "weaponGroups": _weapon_groups(variant, registry),
-        "mods": list(variant.hullmods),
-        "wings": list(variant.fighter_wings),
-    }
-    # Omit rather than write null: an explicit null in a real .variant file's
-    # fluxVents/fluxCapacitors is unverified against actual game-load
-    # behavior, so an unallocated candidate (flux_vents is None) writes the
-    # same file it always did.
-    if variant.flux_vents is not None:
-        payload["fluxVents"] = variant.flux_vents
-    if variant.flux_capacitors is not None:
-        payload["fluxCapacitors"] = variant.flux_capacitors
-    _write_text_if_same_or_missing(path, json.dumps(payload, indent=2))
+    _write_text_if_same_or_missing(path, json.dumps(variant_payload(variant, registry), indent=2))
     return path
 
 

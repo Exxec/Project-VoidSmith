@@ -67,7 +67,7 @@ from starsector_variant_generator.core.mount_compatibility import MOUNT_TYPE_COM
 from starsector_variant_generator.core.overrides import apply_role_tag_override as apply_role_tag_override, load_overrides as load_overrides
 from starsector_variant_generator.core.registry import Registry as Registry
 from starsector_variant_generator.core.result_cache import AnalysisResultCache as AnalysisResultCache, CacheReadiness as CacheReadiness, resolve_cache_status as resolve_cache_status
-from starsector_variant_generator.core.scanner import Scanner as Scanner
+from starsector_variant_generator.core.scanner import Scanner as Scanner, name_faction_patches as name_faction_patches
 from starsector_variant_generator.core.spw_inventory import review_spw_inventory as review_spw_inventory
 from starsector_variant_generator.generation.candidate import BuildCandidateResult as BuildCandidateResult, CandidateResult as CandidateResult, build_archetype_candidates_fingerprint as build_archetype_candidates_fingerprint, build_archetype_candidates_result_from_payload as build_archetype_candidates_result_from_payload, build_archetype_candidates_result_to_payload as build_archetype_candidates_result_to_payload, candidate_alternatives_fingerprint as candidate_alternatives_fingerprint, candidate_alternatives_result_from_payload as candidate_alternatives_result_from_payload, candidate_alternatives_result_to_payload as candidate_alternatives_result_to_payload, generate_build_archetype_candidates as generate_build_archetype_candidates, generate_candidate_alternatives as generate_candidate_alternatives, generate_conservative_candidate as generate_conservative_candidate
 from starsector_variant_generator.generation.refit import QualityRefitResult as QualityRefitResult, RefitResult as RefitResult, fix_legality as fix_legality, improve_quality as improve_quality
@@ -252,6 +252,7 @@ def run_incremental_mod_scan(
         added_mod_ids.append(info.mod_id)
     scanner._pending_skins = pending_skins
     scanner._resolve_skins(merged)
+    name_faction_patches(merged)
     registry = Registry.from_scan(merged)
     return IncrementalScanOutcome(merged, registry, tuple(added_mod_ids), tuple(skipped_mod_roots))
 
