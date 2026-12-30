@@ -25,7 +25,7 @@ from typing import Any
 RATINGS = ("weak", "balanced", "strong", "overtuned")
 BEYOND = "beyond overtuned"
 ORDER = (*RATINGS, BEYOND)
-PROPOSED, LIKELY, NOT_ENOUGH, NOT_REACHED, NO_CURVE = "PROPOSED", "LIKELY", "NOT_ENOUGH_BATTLES", "GOAL_NOT_REACHED", "NO_CURVE"
+PROPOSED, LIKELY, NOT_ENOUGH, NOT_REACHED, NO_CURVE, NOT_VARIED = "PROPOSED", "LIKELY", "NOT_ENOUGH_BATTLES", "GOAL_NOT_REACHED", "NO_CURVE", "NOT_VARIED"
 MIN_VALUES = 3  # values of the varied number that were played in every battle of the target file
 MIN_REPEATS = 6  # battles beyond the first of their kind, over all kinds: what the spread is known from
 REPEATS = 3  # how often a next battle should be played
@@ -220,6 +220,8 @@ def fit_group(record: dict[str, Any], battles: list[dict[str, Any]], vary: str, 
     result: dict[str, Any] = {"battles": sum(len(cell.shares) for cell in everything), "spread_of_equal_battles": round(math.sqrt(spread), 4) if repeats else None, "repeats": repeats,
                               "played": [{"when": target["when"], "shares": [{vary: _plain(cell.x), "battles": len(cell.shares), "share": round(cell.mean, 4)} for cell in cells]}
                                          for target, cells in zip(targets, curves, strict=True)]}
+    if len({cell.x for cell in everything}) == 1:
+        return {**result, "outcome": NOT_VARIED, "why": f"played at one {vary} only: something to compare with", "next": []}
     shared = set.intersection(*({cell.x for cell in cells} for cells in curves))
     if len(shared) < MIN_VALUES or repeats < MIN_REPEATS:
         why = f"{vary} was played at {len(shared)} value(s) in every battle of the targets, {MIN_VALUES} are needed" if len(shared) < MIN_VALUES \
