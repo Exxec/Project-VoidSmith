@@ -42,6 +42,11 @@
 - Re-checked every tracked guide against `voidsmith --help`, per-command `--help` and the code after the automation plan landed. Updated README, QUICK_START, USER_GUIDE (new "Automated checks" section), DEVELOPER_GUIDE (automation commands, safeio, CI gates), GUI.md (Diagnostics tab, Workshop label, overage preview), TEST_PLAN (sections 26 and 27), DATA_SCHEMA (`overage_preview`), the Save Workshop documents (GUI write built, config flag is a session-only checkbox), BUGS (SVG-004 now reported by `scan`, still open), MOD_REVIEW, CALIBRATION_IMPORT_NOTES, SISTER_REPO design, IMPLEMENTATION_STATUS, ROADMAP (branch merged, S4 built) and AUTOMATION_PLAN (a status line per item). AGENTS.md: three fact fixes only (check-mod built, safeio exists, SPW synthetic round trip); rules and version unchanged.
 - Not verified here (needs the real install or the game): the real-install runs listed in ROADMAP, the local untracked `generated/capacity-evidence/RESUME.md`, and any game-load behaviour of a written copy.
 
+## 2026-12-30 a gene file with half a character in a member path
+
+- `core/gene_manifest.py` refuses it with a reason. Before, `validate` ended in UnicodeEncodeError while hashing the path. Found in the
+  independent review of SpriteForge's copy of this reader; BridgeForge has the same fix (its #469).
+
 <!-- page-nav:start -->
 > End of the last page.
 <!-- page-nav:end -->
