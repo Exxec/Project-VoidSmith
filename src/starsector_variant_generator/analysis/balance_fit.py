@@ -34,6 +34,7 @@ HOPELESS = 0.05
 DRAWS = 2000
 GRID = 200  # values looked at, at most, between the lowest and the highest that were played
 BENT = 4.0  # mean squared distance from any rising or falling curve, in squared standard errors, from which it is called neither
+RESERVED = frozenset({"battles", "when", "why", "outcome", "sure", "next", "played", "repeats", "spread_of_equal_battles", "direction", "ratings", "also_sure", "asked", "share"})
 VERDICTS = ("too-weak", "right", "too-strong")
 
 
@@ -53,8 +54,11 @@ class Cell:
         return sum(self.shares) / len(self.shares)
 
 
-def _number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+def is_number(value: object) -> bool:
+    try:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    except OverflowError:
+        return False  # a whole number too large for a float
 
 
 def read_record(path: Path) -> dict[str, Any]:
@@ -64,17 +68,22 @@ def read_record(path: Path) -> dict[str, Any]:
         raise BalanceInputError(f"{path}: cannot be read: {error}") from None
     if not isinstance(record, dict) or record.get("kind") != "balance-record" or record.get("schema_version") != 1:
         raise BalanceInputError(f"{path}: not a balance record of version 1 (BridgeForge's `balance-record` writes them)")
+    check_record(record, path)
+    return record
+
+
+def check_record(record: dict[str, Any], path: Path) -> None:
+    """The targets and battles of a record, or of a question made from one, are whole."""
     targets = record.get("targets", {}).get("targets") if isinstance(record.get("targets"), dict) else None
     if not isinstance(targets, list) or not targets or not isinstance(record.get("battles"), list) or not record["battles"]:
         raise BalanceInputError(f"{path}: needs targets and battles")
     for target in targets:
         bounds = [target.get("below", {}).get(name) for name in RATINGS] if isinstance(target, dict) else []
-        if not bounds or not isinstance(target.get("when"), dict) or not all(map(_number, bounds)) or bounds != sorted(set(bounds)):
+        if not bounds or not isinstance(target.get("when"), dict) or not all(map(is_number, bounds)) or bounds != sorted(set(bounds)):
             raise BalanceInputError(f"{path}: a target needs `when` and rising bounds for {', '.join(RATINGS)}")
     for battle in record["battles"]:
-        if not isinstance(battle, dict) or not isinstance(battle.get("settings"), dict) or not isinstance(battle.get("battle"), dict) or not _number(battle.get("share")):
+        if not isinstance(battle, dict) or not isinstance(battle.get("settings"), dict) or not isinstance(battle.get("battle"), dict) or not is_number(battle.get("share")):
             raise BalanceInputError(f"{path}: a battle needs settings, a battle and a share")
-    return record
 
 
 def rate(share: float, below: dict[str, float]) -> str:
@@ -86,18 +95,29 @@ def _strongest(ratings: Sequence[str]) -> str:
     return max(ratings, key=ORDER.index)
 
 
+def rate_battles(record: dict[str, Any], battles: list[dict[str, Any]]) -> str | None:
+    """The rating of the mean share in the battle in which it is strongest; None unless every kind of battle was played."""
+    ratings = []
+    for target in record["targets"]["targets"]:
+        shares = [float(battle["share"]) for battle in battles if _fits(battle, target["when"])]
+        if not shares:
+            return None
+        ratings.append(rate(sum(shares) / len(shares), target["below"]))
+    return _strongest(ratings)
+
+
 def numbers_of(record: dict[str, Any]) -> list[str]:
     """The settings that are numbers in every battle and were played at more than one value."""
     names = sorted({name for battle in record["battles"] for name in battle["settings"]})
     values = {name: [battle["settings"].get(name) for battle in record["battles"]] for name in names}
-    return [name for name in names if all(map(_number, values[name])) and len(set(values[name])) > 1]
+    return [name for name in names if all(map(is_number, values[name])) and len(set(values[name])) > 1]
 
 
 def _fits(battle: dict[str, Any], when: dict[str, Any]) -> bool:
     return all(battle["battle"].get(name) == value for name, value in when.items())
 
 
-def _groups(record: dict[str, Any], vary: str) -> dict[str, list[dict[str, Any]]]:
+def groups_of(record: dict[str, Any], vary: str) -> dict[str, list[dict[str, Any]]]:
     """The battles by everything but the varied number: a curve is only ever drawn within one of these."""
     groups: dict[str, list[dict[str, Any]]] = {}
     for battle in record["battles"]:
@@ -197,6 +217,11 @@ def _usual(counts: dict[str, int]) -> str:
     return max(ORDER, key=lambda name: counts[name])
 
 
+def _chance_near(sure: dict[float, float], value: float) -> float | None:
+    """The chance at the value that was looked at nearest to this one; None beyond them, where nothing is known."""
+    return round(sure[min(sure, key=lambda x: abs(x - value))], 3) if min(sure) <= value <= max(sure) else None
+
+
 def _outside(seen: dict[float, dict[str, Any]], goal: str, rising: bool, vary: str) -> tuple[str, list[float]]:
     """No value that was looked at reaches the goal: which way to go on."""
     xs = sorted(seen)
@@ -212,7 +237,8 @@ def _outside(seen: dict[float, dict[str, Any]], goal: str, rising: bool, vary: s
     return f"the share passes {goal} between two values, but none of them meets it in every battle: {vary} alone may not be enough", []
 
 
-def fit_group(record: dict[str, Any], battles: list[dict[str, Any]], vary: str, goal: str) -> dict[str, Any]:
+def fit_group(record: dict[str, Any], battles: list[dict[str, Any]], vary: str, goal: str, ask: Sequence[float] = ()) -> dict[str, Any]:
+    """`ask`: values somebody else named. `asked` then says, in the same order, how often each gets the goal; None for one beyond the values played in every battle."""
     targets = record["targets"]["targets"]
     curves = [_cells(battles, vary, target["when"]) for target in targets]
     everything = [cell for cells in curves for cell in cells]
@@ -236,6 +262,8 @@ def fit_group(record: dict[str, Any], battles: list[dict[str, Any]], vary: str, 
     seen = _tried(targets, curves, rising, spread, repeats)
     sure = {x: seen[x]["ratings"][goal] / DRAWS for x in seen}
     best = max(sure.values())
+    if ask:
+        result["asked"] = [_chance_near(sure, value) for value in ask]
     if best < HOPELESS:
         why, further = _outside(seen, goal, rising, vary)
         return {**result, "outcome": NOT_REACHED, "why": why, "next": [{vary: _plain(x), "when": target["when"], "battles": REPEATS} for x in further for target in targets]}
@@ -284,7 +312,7 @@ def _newest(verdicts: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _share_of(row: dict[str, Any]) -> tuple[dict[str, Any], float] | None:
     """The battle and the share a verdict is about. One given over several battles does not say which of them it means."""
-    shares = [share for share in row["shares"] if isinstance(share, dict) and _number(share.get("share"))]
+    shares = [share for share in row["shares"] if isinstance(share, dict) and is_number(share.get("share"))]
     return (shares[0].get("when") or {}, float(shares[0]["share"])) if len(shares) == 1 else None
 
 
@@ -319,7 +347,8 @@ def learn_targets(record: dict[str, Any], verdicts: list[dict[str, Any]]) -> lis
     return rows
 
 
-def propose(record: dict[str, Any], *, vary: str | None = None, goal: str = "balanced", verdicts: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def varied_number(record: dict[str, Any], vary: str | None, goal: str) -> str:
+    """The number to look at, when the wanted rating exists and it is clear which number is meant."""
     if goal not in RATINGS:
         raise BalanceInputError(f"the goal must be one of {', '.join(RATINGS)}")
     numbers = numbers_of(record)
@@ -328,13 +357,20 @@ def propose(record: dict[str, Any], *, vary: str | None = None, goal: str = "bal
     if vary is None and len(numbers) != 1:
         raise BalanceInputError(f"say which number to vary: {', '.join(numbers)}" if numbers else "no setting is a number that was played at more than one value")
     name = vary or numbers[0]
+    if name in RESERVED:
+        raise BalanceInputError(f"a number called {name} cannot be told from the result's own fields; rename it in the record")
+    return name
+
+
+def propose(record: dict[str, Any], *, vary: str | None = None, goal: str = "balanced", verdicts: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    name = varied_number(record, vary, goal)
     return {"schema_version": 1, "kind": "balance-proposal", "subject": record.get("subject"), "mod": record.get("mod"), "mod_sha256": record.get("mod_sha256"), "game": record.get("game"),
             "runs": [run.get("run_id") for run in record.get("runs") or []], "goal": goal, "varied": name,
-            "groups": [{"settings": json.loads(rest), **fit_group(record, battles, name, goal)} for rest, battles in _groups(record, name).items()],
-            "targets": learn_targets(record, verdicts or []), "verdicts_without_one_share": sum(_share_of(row) is None for row in _newest(verdicts or [])), "note": "A proposal from played battles (OBSERVED shares, PREDICTED ratings between them). Nothing was changed; a person decides."}
+            "groups": [{"settings": json.loads(rest), **fit_group(record, battles, name, goal)} for rest, battles in groups_of(record, name).items()],
+            "targets": learn_targets(record, verdicts or []), "verdicts_without_one_share": sum(_share_of(row) is None for row in _newest(verdicts or [])), "note": "An estimate from played battles (OBSERVED shares, PREDICTED ratings between them), not a judgement. Nothing was changed; a person decides, with an AI's opinion beside it if wanted (`balance-review`)."}
 
 
-def _words(values: dict[str, Any]) -> str:
+def in_words(values: dict[str, Any]) -> str:
     return ", ".join(f"{name} {value}" for name, value in values.items()) or "all battles"
 
 
@@ -342,7 +378,7 @@ def render(proposal: dict[str, Any]) -> str:
     vary = proposal["varied"]
     lines = [f"{proposal['subject']}: which {vary} is {proposal['goal']}?"]
     for group in proposal["groups"]:
-        head = f"{_words(group['settings'])}: "
+        head = f"{in_words(group['settings'])}: "
         if group["outcome"] in (PROPOSED, LIKELY):
             head += f"{vary} {group[vary]}, {group['sure']:.0%} sure" + ("" if group["outcome"] == PROPOSED else " (not enough to rely on)")
         else:
@@ -350,10 +386,10 @@ def render(proposal: dict[str, Any]) -> str:
         lines += ["", head]
         if group.get("also_sure") and group["also_sure"][0] != group["also_sure"][1]:
             lines.append(f"  as sure: from {group['also_sure'][0]} to {group['also_sure'][1]}")
-        lines += [f"  played, {_words(row['when'])}: " + ", ".join(f"{share[vary]} -> {share['share']:.0%} ({share['battles']}x)" for share in row["shares"]) for row in group["played"]]
-        lines += [f"  next: {vary} {row[vary]}, {_words(row['when'])}, {row['battles']}x" + (f" ({row['why']})" if row.get("why") else "") for row in group["next"]]
+        lines += [f"  played, {in_words(row['when'])}: " + ", ".join(f"{share[vary]} -> {share['share']:.0%} ({share['battles']}x)" for share in row["shares"]) for row in group["played"]]
+        lines += [f"  next: {vary} {row[vary]}, {in_words(row['when'])}, {row['battles']}x" + (f" ({row['why']})" if row.get("why") else "") for row in group["next"]]
     for row in proposal["targets"]:
-        lines += ["", f"What people said about {_words(row['when'])} ({row['from']}, {row['verdicts']} verdict(s)); a share from {row['right_now'][0]:g} to {row['right_now'][1]:g} counts as right now:"]
+        lines += ["", f"What people said about {in_words(row['when'])} ({row['from']}, {row['verdicts']} verdict(s)); a share from {row['right_now'][0]:g} to {row['right_now'][1]:g} counts as right now:"]
         lines += [f"  the bounds look wrong: {text}" for text in row["disagree"]] or ["  the bounds agree with them"]
         if row["contradict_each_other"]:
             lines.append("  the verdicts contradict each other, so no other bounds follow from them")

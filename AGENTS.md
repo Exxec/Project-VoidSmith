@@ -73,6 +73,12 @@ and a curated guide were moved out of git into `generated/`). Do not weaken it t
 Do not add an AI, LLM or API dependency unless the owner explicitly asks. The core engine stays offline, deterministic,
 explainable and testable without AI. AI-assisted review packs are optional input data, never a runtime dependency.
 
+Balance judgements (owner, 2026-12-30: "I dont want Voidsmith to make judgements by itself just yet", "i want it to 'learn' but not fully
+Depend on AI"): VoidSmith gives an estimate from played battles, an AI of the user's choice may give an opinion beside it, and a person
+decides. `balance-review` exchanges files; it sends nothing, and everything works without an AI. An AI's answer is untrusted input: it is
+checked, shown and never applied. What was learned from decisions is reported and changes no estimate, target or heuristic. Letting VoidSmith
+decide anything by itself, or connecting it to an AI provider, needs the owner's explicit word.
+
 ## 6. Do not invent game behaviour
 
 Use documented, parseable data and preserve raw evidence. Unknown or scripted mechanics stay `UNKNOWN` or

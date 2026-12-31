@@ -1,5 +1,12 @@
 # Work log
 
+## 2026-12-30 - Balance: an estimate, an AI's opinion, and a person who decides (BridgeForge 110.12)
+
+- Owner: VoidSmith shall not make judgements by itself yet; it shall learn, and may use an AI without depending on one. Recorded in `AGENTS.md` section 5.
+- `balance-review ask | compare | decide | learned` (`analysis/balance_review.py`). The AI gets a file and returns one, as in Project Go, but it only gives an opinion: the estimate of `balance-propose` is computed the same with and without it, and only a person's decision is learned from.
+- Limits: no connection to an AI provider; the lessons are counted and shown to the next AI, and do not move the estimate. Whether they should is a question for when there are enough of them.
+- `balance-propose` now calls its result an estimate, not a proposal to follow. Tests: `tests/test_balance_review.py`.
+
 ## 2026-12-30 - Fits for a gene are refined and ranked (BridgeForge 110.1)
 
 - `gene-variants` improves each legal fit by up to `--max-changes` changes and ranks the fits by predicted score (`generation/gene_refine.py`). It uses the existing bounded search, `improve_quality`, which can now be held to a list of equipment, fill empty slots, swap the same gun in all its slots at once, and spend the leftover points on vents after every change (`QualityLimits`). Without limits it works as before.
