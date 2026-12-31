@@ -331,6 +331,20 @@ share goes up and down; 2 unusable input. It changes no mod, no target file and 
 voidsmith balance-propose bridgeforge-state/balance/RUN.json --vary limit --verdicts bridgeforge-state/balance/VERDICTS.jsonl
 ```
 
+**`balance-review`** is for judging that number. VoidSmith does not judge by itself: it gives its estimate, any AI you like may give a second
+opinion, and you decide. It works without an AI, and it never sends anything.
+
+1. `balance-review ask RECORD QUESTION` (with `--vary` and `--verdicts` as above) writes the battles, the targets and earlier decisions to one file, with the
+   instructions for the AI in it. VoidSmith's own estimate is left out, so that the answer is not a copy of it. The file names mods: you choose whom to give it to.
+2. Save the JSON the AI returns. `balance-review compare QUESTION ANSWER` sets it beside the estimate and says where they agree. You can give several answers, or
+   none. An answer is refused when it is incomplete, belongs to another question, names a value outside those that were played or rests on battles that do not exist.
+3. `balance-review decide QUESTION ANSWER --value 25 --by "Your Name" --words "why"` records your decision and what both had said. No mod is changed.
+4. `balance-review learned` counts how often the estimate and each AI had named what you then chose, and whether you tend to choose weaker or stronger values. With
+   `--records` it also says whether the chosen values were rated as wanted in battles played later. These figures change no estimate; the next question shows the earlier decisions to the AI.
+
+Decisions are kept in `generated/balance/LESSONS.jsonl` (`--lessons` for another file). Exit code of `compare`: 0 nothing speaks against the estimate; 1 the
+opinions differ, or only an AI names a value; 3 nobody can say yet; 2 unusable input.
+
 **`gene-variants GENE --host MOD`** makes variants for a ship, weapon, fighter wing or hull mod BridgeForge put into another mod. GENE is
 BridgeForge's `gene.json`. For each faction the mod has a file for (or each `--faction-id`), it builds fits from what that faction knows plus
 the new piece, and keeps those that carry it and are legal when read back from the file.
