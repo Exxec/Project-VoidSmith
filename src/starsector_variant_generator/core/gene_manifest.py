@@ -52,6 +52,8 @@ def _member_problem(member: object) -> str | None:
     if not isinstance(member, dict) or member.get("what") not in MEMBER_KINDS or not _is_text(member.get("path")):
         return "a member is {what, path, sha256} of a known kind"
     path = member["path"]
+    if any("\ud800" <= char <= "\udfff" for char in path):  # half a character has no UTF-8 form, so the gene has no identity
+        return f"a member's path holds half a character: {path!a}"
     if member["what"] == "json-entry":
         file, _separator, pointer = path.partition("#")
         last = pointer.rsplit("/", 1)[-1]

@@ -63,6 +63,8 @@ class GeneContractTests(unittest.TestCase):
         member = valid["members"][0]
         for path in (["x"], {"x": 1}, None):  # a list as a path once raised TypeError: unhashable
             self.assertTrue(gene_manifest.validate({**valid, "members": [{**member, "path": path}]}))
+        half = {**member, "path": "data/\ud800.csv"}  # hashing it once raised UnicodeEncodeError
+        self.assertEqual(gene_manifest.validate({**valid, "members": [half]}), ["a member's path holds half a character: 'data/\\ud800.csv'"])
         for key, wrong, right in (("genes", (None, "x", ["x"], [3]), [["hull:fx"], []]),
                                   ("donor", (None, "x", ["../x"], ["/x"], ["a/../b.csv [id]"], [3]), [["data/x.csv [a:b]"], ["jars/x.jar!a/B.class"]])):
             for value in wrong:
