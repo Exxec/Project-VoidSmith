@@ -10,7 +10,7 @@ from starsector_variant_generator.core.safeio import atomic_write_json, atomic_w
 
 COMMAND = "balance-review"
 LESSONS = Path("generated/balance/LESSONS.jsonl")
-EXIT_CODES = {balance_review.AGREE: 0, balance_review.ONLY_ESTIMATE: 0, balance_review.ONLY_AI: 1, balance_review.DISAGREE: 1, balance_review.NOBODY: 3}
+EXIT_CODES = {balance_review.AGREE: 0, balance_review.ONLY_ESTIMATE: 0, balance_review.ONE_VALUE: 0, balance_review.ONLY_AI: 1, balance_review.DISAGREE: 1, balance_review.NOBODY: 3}
 
 
 def add_parsers(subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -22,6 +22,7 @@ def add_parsers(subparsers: argparse._SubParsersAction) -> None:  # type: ignore
     ask.add_argument("--vary", metavar="NAME", help="The number to judge (needed when the battles vary more than one)")
     ask.add_argument("--goal", choices=balance_fit.RATINGS, default="balanced", help="The rating wanted (default: balanced)")
     ask.add_argument("--verdicts", type=Path, help="BridgeForge's VERDICTS.jsonl: what people who played said")
+    ask.add_argument("--about", default="", metavar="TEXT", help="What the number and the groups are, in your words: what it limits, its usual value, which groups should be balanced at all")
     compare = actions.add_parser("compare", help="Set the answers, if any, beside VoidSmith's own estimate")
     decide = actions.add_parser("decide", help="Record a person's decision and what both had said before it")
     for action in (compare, decide):
@@ -44,7 +45,7 @@ def _ask(args: argparse.Namespace) -> int:
         raise ValueError(f"{args.question} exists; name a new file")
     record = balance_fit.read_record(args.record)
     verdicts = balance_fit.read_verdicts(args.verdicts) if args.verdicts else []
-    question = balance_review.make_question(record, vary=args.vary, goal=args.goal, verdicts=verdicts, lessons=balance_review.read_lessons(args.lessons))
+    question = balance_review.make_question(record, vary=args.vary, goal=args.goal, verdicts=verdicts, lessons=balance_review.read_lessons(args.lessons), about=args.about)
     atomic_write_json(args.question, question)
     print(f"Written: {args.question}\nHand it to any AI and save the JSON it returns; then `balance-review compare {args.question} ANSWER`. Nothing was sent, and without an answer `compare` shows VoidSmith's estimate alone.")
     return 0
@@ -58,7 +59,8 @@ def _comparison(args: argparse.Namespace) -> tuple[dict[str, object], dict[str, 
 def _compare(args: argparse.Namespace) -> int:
     _, comparison = _comparison(args)
     print(json.dumps(comparison, indent=2) if args.json else balance_review.render_comparison(comparison), end="\n" if args.json else "")
-    return max(EXIT_CODES[row["standing"]] for row in comparison["groups"])  # type: ignore[attr-defined]
+    codes = {EXIT_CODES[row["standing"]] for row in comparison["groups"]}  # type: ignore[attr-defined]
+    return next((code for code in (1, 3) if code in codes), 0)
 
 
 def _decide(args: argparse.Namespace) -> int:
@@ -66,7 +68,7 @@ def _decide(args: argparse.Namespace) -> int:
     lesson = balance_review.decide(comparison, question, group=args.group, value=args.value, by=args.by, words=args.words)
     balance_review.read_lessons(args.lessons)  # a damaged file is not added to
     held = args.lessons.read_text(encoding="utf-8-sig") if args.lessons.exists() else ""
-    atomic_write_text(args.lessons, held + ("\n" if held and not held.endswith("\n") else "") + json.dumps(lesson, ensure_ascii=False) + "\n", newline="\n")
+    atomic_write_text(args.lessons, held + ("\n" if held and not held.endswith("\n") else "") + json.dumps(lesson) + "\n", newline="\n")
     print(f"Recorded in {args.lessons}: {lesson['varied']} {lesson['chosen']:g}, by {lesson['by']}. No mod was changed.")
     return 0
 

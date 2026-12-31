@@ -40,6 +40,7 @@ class Files(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
+        self.enterContext(mock.patch.object(balance_fit, "DRAWS", 200))
 
     def write(self, data, name="answer.json"):
         path = self.root / name
@@ -49,8 +50,8 @@ class Files(unittest.TestCase):
     def compared(self, question, *answers):
         return review.compare(question, [review.read_answer(self.write(answer, f"{place}.json"), question) for place, answer in enumerate(answers)])
 
-    def lesson(self, chosen, *answers, data=None, by="a person", **options):
-        question = review.make_question(data or full())
+    def lesson(self, chosen, *answers, data=None, lessons=None, by="a person", **options):
+        question = review.make_question(data or full(), lessons=lessons)
         return review.decide(self.compared(question, *[filled(question, *answer) for answer in answers]), question, group=1, value=chosen, by=by, words="as I played it", **options)
 
 
@@ -74,9 +75,10 @@ class QuestionTests(Files):
             review.read_question(self.write(full()))
 
     def test_lessons_on_the_same_subject_come_first_and_not_all_of_them(self):
-        other = [{**self.lesson(20), "subject": "beam", "at": f"2099-01-{day:02}", "question": str(day)} for day in range(1, 20)]
+        other = [{**self.lesson(20), "subject": "beam", "at": f"2099-01-{day:02}T00:00:00+00:00", "matter": str(day), "chosen": day} for day in range(1, 20)]
         chosen = review.make_question(full(), lessons=[*other, self.lesson(30)])["lessons"]
         self.assertEqual((chosen[0]["subject"], len(chosen)), ("pulse", review.PAST_LESSONS))
+        self.assertEqual([lesson["chosen"] for lesson in chosen[1:4]], [19, 18, 17])  # the newest first
 
 
 class AnswerTests(Files):
@@ -102,6 +104,19 @@ class AnswerTests(Files):
         self.refuse("outside the values that were played", filled(question, 200))
         self.refuse("only whole numbers", filled(question, 20.5))
         self.refuse("list of numbers", filled(question, 20, play_next=["more"]))
+        self.refuse("list of numbers", filled(question, 20, play_next=False))
+        self.refuse("list of numbers", filled(question, 20, play_next=[10**400]))
+        self.refuse("must be a number", filled(question, 10**400))
+        self.refuse("no reason", filled(question, 20, reason=["x"]))
+        self.refuse("answered_by", {**filled(question, 20), "answered_by": {"name": "x"}})
+        self.refuse("exactly one row", filled(question, 20, group=True))
+        self.refuse("version 1", {**filled(question, 20), "schema_version": True})
+        self.refuse("settings of a group", filled(question, 20, settings={"kind": "z"}))
+
+    def test_a_question_nested_without_end_is_refused(self):
+        question = json.dumps(review.make_question(full()))[:-1] + ', "x": ' + "[" * 5000 + "]" * 5000 + "}"
+        with self.assertRaises(balance_fit.BalanceInputError):
+            review.read_question(self.write(question))
 
     def test_the_whole_file_may_come_back_and_its_text_cannot_play_tricks(self):
         question = review.make_question(full())
@@ -113,7 +128,7 @@ class AnswerTests(Files):
 class CompareTests(Files):
     def standing(self, data, *values):
         question = review.make_question(data)
-        return self.compared(question, *[filled(question, value) for value in values])["groups"][0]["standing"]
+        return self.compared(question, *[filled(question, value, by=f"model-{place}") for place, value in enumerate(values)])["groups"][0]["standing"]
 
     def test_every_way_the_two_can_stand(self):
         self.assertEqual(self.standing(full(), 24), review.AGREE)
@@ -125,9 +140,40 @@ class CompareTests(Files):
         self.assertEqual(self.standing(thin()), review.NOBODY)
         self.assertEqual(self.standing(record(battles(TRUE, (60, 70, 80), 4)), 60), review.DISAGREE)  # the estimate says: none of these
 
+    def test_near_in_a_wide_range_is_not_agreement(self):
+        self.assertEqual(self.standing(record(battles(TRUE, (10, 20, 30, 50, 1000), 4)), 115), review.DISAGREE)
+
+    def test_half_the_truths_are_needed_to_agree(self):
+        """Or it is the estimate's own choice, which may be unsure itself."""
+        unsure = {"value": 10, "sure": 0.4}
+        self.assertEqual([review._fits_estimate(value, chance, unsure, [0.0, 100.0]) for value, chance in ((10, 0.4), (10, 0.15), (20, 0.4))], [True, False, False])
+        estimate = {"value": 10, "sure": 1.0}
+        self.assertEqual([review._fits_estimate(20, chance, estimate, [0.0, 100.0]) for chance in (0.49, 0.5, None)], [False, True, False])
+
+    def test_a_value_not_played_in_every_battle_has_no_chance_by_the_estimate(self):
+        rows = battles(TRUE, (10, 20, 30), 4) + battles({8: lambda x: 2.0}, (200,), 4)
+        question = review.make_question(record(rows))
+        found = self.compared(question, filled(question, 200))["groups"][0]
+        self.assertEqual((found["standing"], found["opinions"][0]["chance_by_estimate"]), (review.DISAGREE, None))
+
+    def test_one_opinion_does_not_count_twice(self):
+        question = review.make_question(full())
+        with self.assertRaisesRegex(balance_fit.BalanceInputError, "must not count twice"):
+            self.compared(question, filled(question, 24), filled(question, 70, by="Some-Model"))
+
+    def test_a_group_with_one_value_is_only_a_comparison(self):
+        rows = battles(TRUE, PLAYED, 4, kind="a") + battles(TRUE, (30,), 2, kind="none")
+        found = {row["settings"]["kind"]: row["standing"] for row in self.compared(review.make_question(record(rows)))["groups"]}
+        self.assertEqual(found, {"a": review.ONLY_ESTIMATE, "none": review.ONE_VALUE})
+
+    def test_a_number_named_like_a_field_of_the_result_is_refused(self):
+        rows = [{**row, "settings": {"battles": row["settings"]["limit"]}} for row in full()["battles"]]
+        with self.assertRaisesRegex(balance_fit.BalanceInputError, "rename it"):
+            review.make_question(record(rows))
+
     def test_the_estimate_is_the_same_with_and_without_an_ai(self):
         question = review.make_question(full())
-        alone, both = self.compared(question)["groups"][0], self.compared(question, filled(question, 70), filled(question, 11))["groups"][0]
+        alone, both = self.compared(question)["groups"][0], self.compared(question, filled(question, 70), filled(question, 11, by="another"))["groups"][0]
         self.assertEqual(alone["estimate"], both["estimate"])
         self.assertEqual(alone["estimate"]["value"], balance_fit.propose(full())["groups"][0]["limit"])
         self.assertEqual([opinion["chance_by_estimate"] < 0.5 for opinion in both["opinions"]], [True, True])
@@ -159,16 +205,46 @@ class LearningTests(Files):
 
     def test_the_last_decision_of_a_person_counts(self):
         self.assertEqual(review.learned([self.lesson(70), self.lesson(24)])["habit"], {"weaker": 0, "same": 1, "stronger": 0})
+        first = self.lesson(70)
+        self.assertEqual(review.learned([first, self.lesson(24, lessons=[first], by="A person")])["decisions"], 1)  # also when asked again
+
+    def test_each_group_has_its_own_decision(self):
+        rows = battles(TRUE, PLAYED, 4, kind="a") + battles(TRUE, PLAYED, 4, kind="b")
+        question = review.make_question(record(rows))
+        lessons = [review.decide(review.compare(question, []), question, group=group, value=24, by="me", words="so") for group in (1, 2)]
+        self.assertEqual(review.learned(lessons)["decisions"], 2)
+
+    def test_the_estimate_gets_no_credit_for_a_value_it_rejects(self):
+        lesson = self.lesson(115, (115, "one"), data=record(battles(TRUE, (10, 20, 30, 50, 1000), 4)))
+        found = review.learned([lesson])
+        self.assertEqual((found["estimate"]["as_the_person_chose"], found["ai"]["one"]["as_the_person_chose"], found["habit"]["stronger"]), (0, 1, 1))
+
+    def test_an_ai_is_credited_only_for_about_the_same_value(self):
+        self.assertEqual([review._same_choice(24, other, [10.0, 80.0]) for other in (24, 26, 28, 40)], [True, True, False, False])
 
     def test_only_battles_played_after_the_decision_show_whether_it_held(self):
-        rows = [{**row, "run_id": "OLD"} for row in full()["battles"]]
-        lesson = self.lesson(20, data=record(rows))
-        self.assertEqual(review.learned([lesson], [record(rows)])["played_afterwards"], {"decisions": 0, "as_wanted": 0})
-        later = [{**row, "run_id": "NEW"} for row in battles(TRUE, (20,), 3)]
-        self.assertEqual(review.learned([lesson], [record(rows + later)])["played_afterwards"], {"decisions": 1, "as_wanted": 1})
-        half = [row for row in later if row["battle"] == {"salvo": 8}]  # not played in every kind of battle
-        self.assertEqual(review.learned([lesson], [record(rows + half)])["played_afterwards"]["decisions"], 0)
-        self.assertEqual(review.learned([lesson], [{**record(rows + later), "mod": "another"}])["played_afterwards"]["decisions"], 0)
+        def ran(rows, name, played):
+            return {**record([{**row, "run_id": name} for row in rows]), "runs": [{"run_id": name, "played": played}]}
+
+        def after(*records):
+            return review.learned([lesson], records)["played_afterwards"]
+
+        old, new = "2026-01-01T00:00:00+00:00", "2099-01-01T00:00:00+00:00"
+        first, again = ran(full()["battles"], "ONE", old), battles(TRUE, (20,), 3)
+        lesson = self.lesson(20, data=first)
+        self.assertEqual(after(first), {"decisions": 0, "as_wanted": 0})
+        self.assertEqual(after({**first, "runs": [{"run_id": "ONE", "played": new}]})["decisions"], 0)  # the decision rested on it
+        self.assertEqual(after(ran(again, "TWO", new)), {"decisions": 1, "as_wanted": 1})
+        for played in (old, None, "yesterday", "2099-01-01T00:00:00"):  # older, or no telling
+            self.assertEqual(after(ran(again, "TWO", played))["decisions"], 0)
+        self.assertEqual(after({**ran(again, "TWO", new), "mod": "another"})["decisions"], 0)
+        small, large = ([row for row in again if row["battle"] == {"salvo": salvo}] for salvo in (8, 40))
+        self.assertEqual(after(ran(small, "TWO", new))["decisions"], 0)  # not played in every kind of battle
+        self.assertEqual(after(ran(small, "TWO", new), ran(large, "THREE", new)), {"decisions": 1, "as_wanted": 1})
+
+    def test_an_ai_cannot_be_the_person(self):
+        with self.assertRaisesRegex(balance_fit.BalanceInputError, "is the AI that answered"):
+            self.lesson(24, (24, "one"), by="ONE")
 
     def test_a_decision_needs_a_person_words_and_a_played_value(self):
         question = review.make_question(full())
@@ -205,8 +281,26 @@ class CommandTests(Files):
         code, out, _ = self.run_cli("learned", "--lessons", lessons, "--records", played)
         self.assertEqual(code, 0)
         self.assertIn("1 decision(s) by people", out)
-        self.assertIn("some-model: named what the person chose in 0 of 1", out)
+        self.assertIn("some-model: in line with what the person chose in 0 of 1", out)
         self.assertIn("gives VoidSmith no right to decide", out)
+
+    def test_a_disagreement_is_not_hidden_by_a_group_nobody_can_judge(self):
+        rows = battles(TRUE, PLAYED, 4, kind="a") + battles(TRUE, (10, 20, 30), 1, kind="b")
+        data = {**review.make_question(record(rows)), "about_number": ""}
+        question, answer = self.write(data, "question.json"), filled(data, 70)
+        answer["groups"][1]["value"] = None
+        self.assertEqual(self.run_cli("compare", question, self.write(answer))[0], 1)
+        answer["groups"][0]["value"] = None
+        self.assertEqual(self.run_cli("compare", question, self.write(answer))[0], 3)
+        thin_question = review.make_question(thin())
+        self.assertEqual(self.run_cli("compare", self.write(thin_question, "thin.json"), self.write(filled(thin_question, 20)))[0], 1)  # only the AI
+
+    def test_a_name_with_an_odd_line_break_does_not_break_the_file(self):
+        question, lessons = self.root / "question.json", self.root / "LESSONS.jsonl"
+        self.run_cli("ask", self.write({**full(), "subject": "pul\u2028se\x85"}, "RUN.json"), question, "--lessons", lessons, "--about", "how many it can hold")
+        self.assertEqual(json.loads(question.read_text(encoding="utf-8"))["about_number"], "how many it can hold")
+        for _ in range(2):
+            self.assertEqual(self.run_cli("decide", question, "--value", 24, "--by", "me", "--words", "so", "--lessons", lessons)[0], 0)
 
     def test_nothing_to_say_and_damaged_lessons(self):
         question = self.root / "question.json"

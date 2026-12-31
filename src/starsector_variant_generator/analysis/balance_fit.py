@@ -34,6 +34,7 @@ HOPELESS = 0.05
 DRAWS = 2000
 GRID = 200  # values looked at, at most, between the lowest and the highest that were played
 BENT = 4.0  # mean squared distance from any rising or falling curve, in squared standard errors, from which it is called neither
+RESERVED = frozenset({"battles", "when", "why", "outcome", "sure", "next", "played", "repeats", "spread_of_equal_battles", "direction", "ratings", "also_sure", "asked", "share"})
 VERDICTS = ("too-weak", "right", "too-strong")
 
 
@@ -54,7 +55,10 @@ class Cell:
 
 
 def is_number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    try:
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    except OverflowError:
+        return False  # a whole number too large for a float
 
 
 def read_record(path: Path) -> dict[str, Any]:
@@ -213,6 +217,11 @@ def _usual(counts: dict[str, int]) -> str:
     return max(ORDER, key=lambda name: counts[name])
 
 
+def _chance_near(sure: dict[float, float], value: float) -> float | None:
+    """The chance at the value that was looked at nearest to this one; None beyond them, where nothing is known."""
+    return round(sure[min(sure, key=lambda x: abs(x - value))], 3) if min(sure) <= value <= max(sure) else None
+
+
 def _outside(seen: dict[float, dict[str, Any]], goal: str, rising: bool, vary: str) -> tuple[str, list[float]]:
     """No value that was looked at reaches the goal: which way to go on."""
     xs = sorted(seen)
@@ -229,7 +238,7 @@ def _outside(seen: dict[float, dict[str, Any]], goal: str, rising: bool, vary: s
 
 
 def fit_group(record: dict[str, Any], battles: list[dict[str, Any]], vary: str, goal: str, ask: Sequence[float] = ()) -> dict[str, Any]:
-    """`ask`: values somebody else named. `asked` then says, in the same order, how often each (the nearest one looked at) gets the goal."""
+    """`ask`: values somebody else named. `asked` then says, in the same order, how often each gets the goal; None for one beyond the values played in every battle."""
     targets = record["targets"]["targets"]
     curves = [_cells(battles, vary, target["when"]) for target in targets]
     everything = [cell for cells in curves for cell in cells]
@@ -254,7 +263,7 @@ def fit_group(record: dict[str, Any], battles: list[dict[str, Any]], vary: str, 
     sure = {x: seen[x]["ratings"][goal] / DRAWS for x in seen}
     best = max(sure.values())
     if ask:
-        result["asked"] = [round(sure[min(sure, key=lambda x, value=value: abs(x - value))], 3) for value in ask]  # type: ignore[misc]
+        result["asked"] = [_chance_near(sure, value) for value in ask]
     if best < HOPELESS:
         why, further = _outside(seen, goal, rising, vary)
         return {**result, "outcome": NOT_REACHED, "why": why, "next": [{vary: _plain(x), "when": target["when"], "battles": REPEATS} for x in further for target in targets]}
@@ -347,7 +356,10 @@ def varied_number(record: dict[str, Any], vary: str | None, goal: str) -> str:
         raise BalanceInputError(f"{vary} was not played at more than one value; there is {', '.join(numbers) or 'no such number'}")
     if vary is None and len(numbers) != 1:
         raise BalanceInputError(f"say which number to vary: {', '.join(numbers)}" if numbers else "no setting is a number that was played at more than one value")
-    return vary or numbers[0]
+    name = vary or numbers[0]
+    if name in RESERVED:
+        raise BalanceInputError(f"a number called {name} cannot be told from the result's own fields; rename it in the record")
+    return name
 
 
 def propose(record: dict[str, Any], *, vary: str | None = None, goal: str = "balanced", verdicts: list[dict[str, Any]] | None = None) -> dict[str, Any]:

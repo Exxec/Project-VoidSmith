@@ -323,4 +323,4 @@ BridgeForge plays (`analysis/balance_scenario.py`, `tests/test_balance_scenario.
 
 **Who judges (owner 2026-12-30; BridgeForge 110.12).** Not VoidSmith by itself yet: a person decides, with VoidSmith's estimate and, if wanted, an AI's
 opinion side by side (`balance-review`, `analysis/balance_review.py`, `tests/test_balance_review.py`). Every decision is kept as a lesson with what both had said, and
-`balance-review learned` shows how often each was right. Later steps, each on the owner's word: let the lessons correct the estimate; let VoidSmith decide clear cases.
+`balance-review learned` shows how often each was in line with the person. Later steps, each on the owner's word: let the lessons correct the estimate; let VoidSmith decide clear cases.

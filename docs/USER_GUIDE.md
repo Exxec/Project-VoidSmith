@@ -336,10 +336,11 @@ opinion, and you decide. It works without an AI, and it never sends anything.
 
 1. `balance-review ask RECORD QUESTION` (with `--vary` and `--verdicts` as above) writes the battles, the targets and earlier decisions to one file, with the
    instructions for the AI in it. VoidSmith's own estimate is left out, so that the answer is not a copy of it. The file names mods: you choose whom to give it to.
+   Say with `--about` what the number is and which groups should be balanced at all; the battles do not tell an AI that.
 2. Save the JSON the AI returns. `balance-review compare QUESTION ANSWER` sets it beside the estimate and says where they agree. You can give several answers, or
    none. An answer is refused when it is incomplete, belongs to another question, names a value outside those that were played or rests on battles that do not exist.
 3. `balance-review decide QUESTION ANSWER --value 25 --by "Your Name" --words "why"` records your decision and what both had said. No mod is changed.
-4. `balance-review learned` counts how often the estimate and each AI had named what you then chose, and whether you tend to choose weaker or stronger values. With
+4. `balance-review learned` counts how often the estimate and each AI were in line with what you then chose, and whether you tend to choose weaker or stronger values. With
    `--records` it also says whether the chosen values were rated as wanted in battles played later. These figures change no estimate; the next question shows the earlier decisions to the AI.
 
 Decisions are kept in `generated/balance/LESSONS.jsonl` (`--lessons` for another file). Exit code of `compare`: 0 nothing speaks against the estimate; 1 the
