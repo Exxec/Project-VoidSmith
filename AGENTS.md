@@ -4,7 +4,8 @@ Version 0.7 (2026-10-14). Replaces 0.6: same rules, consolidated (the continuous
 Workshop clause updated to the capacity evidence now on record, and sections added for hygiene, evidence, automation direction
 and the sister projects. The Python package keeps its original name, `starsector_variant_generator`.
 
-VoidSmith is an offline, deterministic, explainable desktop tool for Starsector 0.98a-RC8: it reads the installed game and
+VoidSmith is an offline, deterministic, explainable desktop tool for Starsector 0.98.5a-RC10 (the target since 2026-12-17; the Save Workshop accepts
+0.98a-RC8 saves only, `campaign/format.py`): it reads the installed game and
 enabled mods, builds legal ship fits, explains them, analyses faction capability, advises fleet support, and edits copies of
 saves within strict limits. It never changes game or mod files.
 
@@ -31,7 +32,7 @@ What the project is working toward, in order (details in `ROADMAP.md` and `docs/
    with limits; lint and type checks are enforced in CI, not only run once.
 2. **Checks that run themselves** instead of hand-run stress tests: every shipped variant validated in one command, mod
    acceptance compared against a baseline, parse failures reported with locations.
-3. **Finish the Save Workshop** (phase 57) on recorded evidence.
+3. **Finish the Save Workshop** (phase 57) on recorded evidence; what remains is in `ROADMAP.md`, "Phase 57: what remains".
 4. **Calibration a person can finish:** the tool resolves, pre-checks and sorts review rows; people approve; people release
    heuristic sets.
 5. **Useful to the sister projects** (section 13) through read-only verdicts, never by sharing data in git.
@@ -203,7 +204,7 @@ follow `GUI.md` and keep `tools/gui_smoke_test.py` passing.
 
 ## 13. Sister projects
 
-VoidSmith is published; its siblings are local projects of the same owner. Read their contracts before editing them.
+VoidSmith, its siblings and their repositories belong to one owner (github.com/Exxec; some are private). Read their contracts before editing them.
 
 | Project | Relationship |
 |---|---|
