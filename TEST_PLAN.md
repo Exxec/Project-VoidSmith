@@ -356,5 +356,11 @@ All use neutral synthetic fixtures (`docs/AUTOMATION_PLAN.md`):
   refusal of sheets outside the generated folder.
 - `tests/test_check_mod.py`: PASS / REVIEW / FAIL verdicts and exit codes, and that the mod folder is never written.
 - `tests/test_spw_round_trip.py`: a synthetic SPW inventory joined with a scan; ambiguous cases leave the scan unchanged.
+- `tests/test_vanilla_diff.py`: two synthetic builds compared; a report path inside an install is refused.
+- `tests/test_balance_fit.py`, `tests/test_balance_scenario.py`, `tests/test_balance_review.py`: `balance-propose` on invented battles
+  with a known answer, the next battles as a scenario file, and `balance-review`.
+- `tests/test_gene_contract.py`, `tests/test_gene_variants.py`, `tests/test_gene_refine.py`: BridgeForge's gene contract and its
+  fixtures, `gene-variants` and `carrier-check` on a synthetic host, and refining a fit.
+- `tests/test_weapon_flux.py`: flux per second worked out as the game does.
 
 CI also runs `ruff check src tests tools` (`E9,F,B`) and `mypy src`; see `docs/DEVELOPER_GUIDE.md`.

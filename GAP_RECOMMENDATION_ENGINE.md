@@ -45,8 +45,8 @@ just unstarted work:
 
 **Do not read "implemented" sections as the final target shape** -- they
 are the parts of this design buildable today without guessing at
-prerequisites that don't exist. Sections 8 (partially), 9, and 14
-describe real future work; Phases 8/9 and Phase 7 (knowledge packs) have
+prerequisites that don't exist. Parts of sections 8 and 9 are still
+future work; Phases 8/9 and Phase 7 (knowledge packs) have
 all since landed, which is what let sections 5, 7, 12, and 13 move from
 "not implemented" to real (if still partial) coverage below.
 
@@ -181,9 +181,9 @@ NativeRecommendation
 
 ## 7. Acquisition search -- implemented (see section 2)
 
-## 8. Retrofit cost (not implemented -- see section 2)
+## 8. Retrofit cost (partially implemented -- see section 2)
 
-## 9. Role distortion (not implemented -- see section 2)
+## 9. Role distortion (partially implemented -- see section 2)
 
 ## 9.1 Mechanical-family diversity
 
@@ -231,8 +231,7 @@ Full scripted-mechanic confidence propagation (`UNKNOWN_SHIP_SYSTEM`,
 `UNKNOWN_SCRIPTED_HULLMOD`, `INFERRED_WEAPON_BEHAVIOR`,
 `STALE_KNOWLEDGE_PACK`, `LIMITED_VARIANT_EVIDENCE`) needs machinery this
 project doesn't have yet: `validate_variant`'s legality findings aren't
-threaded into a numeric confidence score anywhere, and there is no
-knowledge-pack staleness concept (Phase 7). Implementing a full
+threaded into a numeric confidence score anywhere. Implementing a full
 confidence figure now would mean inventing most of its inputs.
 
 v1's `evidence_confidence` is honest but narrow: the fraction of the
@@ -296,16 +295,16 @@ those legs' own `recommend_*_solutions` functions build (see
 reconstruct ranking/selection logic that could drift from the actual
 recommendation.
 
-## 14. GUI layout (not implemented -- see section 2)
+## 14. GUI layout -- implemented (see section 2)
 
 ## 15. No Recommendation -- implemented
 
 A gap with zero known hulls scoring above zero on that role is
 listed in `GapRecommendationResult.unaddressed_gaps` rather than the
-engine inventing a low-quality recommendation to fill a slot. This is
-the honest v1 form of the full design's "No Recommendation" case (which,
-at full maturity, only fires after native, retrofit, *and* acquisition
-have all failed -- v1 can only speak to the native leg).
+engine inventing a low-quality recommendation to fill a slot. That list
+speaks for the native leg only. The full "No Recommendation" case, where
+native, retrofit, *and* acquisition have all failed, is
+`fully_unaddressed_gaps`.
 
 ## 16. Deterministic testing
 

@@ -47,6 +47,16 @@
 - `core/gene_manifest.py` refuses it with a reason. Before, `validate` ended in UnicodeEncodeError while hashing the path. Found in the
   independent review of SpriteForge's copy of this reader; BridgeForge has the same fix (its #469).
 
+## 2027-01-01 documentation refresh (branch docs/refresh-2027-01)
+
+- Compared the guides and plans with the command line, the code and git, and corrected what was no longer true. Save commands and
+  the automated checks are no longer called "source builds only": 0.2.0 has them, except `vanilla-diff`, `balance-*`, `gene-variants`
+  and `carrier-check`, which wait for 0.3.0. The cost of a capacity overage is recorded and shown, not UNKNOWN. ROADMAP,
+  AUTOMATION_PLAN and IMPLEMENTATION_STATUS no longer list finished work as open, and ROADMAP names RC10 as the current target.
+- Added the commands the lists lacked: `save verify-ingame`, `calibration triage`, `calibration alias add`, and the newer commands and
+  tests in DEVELOPER_GUIDE and TEST_PLAN. GUI.md says that callouts and the List View were removed, and has the right legality words.
+- Documents only. `AGENTS.md` and `CLAUDE.md` were not changed. A `validate-all` run on a real install is still not recorded anywhere.
+
 <!-- page-nav:start -->
 > End of the last page.
 <!-- page-nav:end -->

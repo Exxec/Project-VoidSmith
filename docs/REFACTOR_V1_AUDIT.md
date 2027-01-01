@@ -1,6 +1,6 @@
 # V1 structural refactor evidence
 
-Checkpoint: 2026-10-22; baseline master `f0fdb4c`. Pending owner review and merge.
+Checkpoint: 2026-10-22; baseline master `f0fdb4c`. Merged 2026-10-23 (PR #14).
 This implements V1 of BridgeForge's [cross-repository refactor plan](https://github.com/Exxec/Project-BridgeForge/blob/main/docs/REFACTOR_PLAN_2026-10.md).
 
 ## Responsibilities and compatibility
@@ -45,4 +45,4 @@ The exact-commit portable receipt and hosted CI state are recorded in the PR. Th
 
 The original three source paths remain; extracted definitions retain their baseline history there. No whole-file rename
 is claimed. No game/mod/save data or local calibration artifacts were introduced. LIVE TEST NOT PERFORMED.
-Owner, rights, live, calibration and publication gates remain unchanged. Review/merge is still pending.
+Owner, rights, live, calibration and publication gates remain unchanged.

@@ -95,7 +95,7 @@ BridgeForge's live evidence: a variant naming a missing weapon is fatal at New G
 `svg/analysis/mod_acceptance.py` (already the module) behind `voidsmith acceptance --baseline FILE`: per enabled mod the verdict and its
 diagnostic codes, compared with the previous baseline; prints only changes; progress line per mod; checkpoint so it resumes.
 Replaces hand-written `docs/MOD_REVIEW.md` entries for new mods.
-- Status: Built: `voidsmith acceptance`, `analysis/acceptance_baseline.py`, `tests/test_acceptance_baseline.py`. The first real baseline is a person-run `--write-baseline`.
+- Status: Built: `voidsmith acceptance`, `analysis/acceptance_baseline.py`, `tests/test_acceptance_baseline.py`. The first real baseline was written 2026-10-20.
 
 **V1.3 Parse failures with locations and hints.** For MALFORMED_OR_CONCATENATED_DATA and MALFORMED_VALUE, record file, line, column
 and the parser's last good token; for brace mismatches (SVG-014, SVG-017) the line where depth first goes wrong. Shown in
@@ -114,7 +114,7 @@ All of this measures and proposes; nothing changes a released heuristic set or m
 match each row's display name to hull ids in the loaded scan (exact, then case/punctuation-insensitive, then skin and `(D)` variants).
 Unique matches are filled with the rule used; ambiguous rows list candidates; misses stay blank. Output is a new sheet under
 `generated/`.
-- Status: Built: `voidsmith calibration resolve`, `analysis/calibration_review.py`. Needs a run on the real review sheets.
+- Status: Built: `voidsmith calibration resolve`, `analysis/calibration_review.py`. Run on the real review sheets: 249 of 726 rows ready.
 
 **V2.2 Pre-checks per row.** For each resolved row run the equipment validation of CALIBRATION_IMPORT_NOTES step 2 and the
 legality of any named loadout; add columns `resolve_rule`, `equipment_ok`, `legality`, `ready_for_review` (true only when all pass).
@@ -160,7 +160,7 @@ against the core, and write a JSON verdict BridgeForge can read before archiving
 - Status: Built: `voidsmith check-mod`, `analysis/check_mod.py`, `tests/test_check_mod.py`; exit code 0 PASS, 1 REVIEW, 2 FAIL.
 
 **V4.2 SPW inventory round trip** (sister item 2): a synthetic round-trip test plus a recorded local run on the real install.
-- Status: Synthetic round trip built (`tests/test_spw_round_trip.py`); the recorded run on the real install is still to do.
+- Status: Synthetic round trip built (`tests/test_spw_round_trip.py`); run on the real install 2026-10-20: 151 MATCH, 9 UNKNOWN, 0 mismatches.
 
 ## 4. Order
 

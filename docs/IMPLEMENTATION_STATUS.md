@@ -6,7 +6,8 @@ This is an evidence-based status record, not a declaration of version 0.1 comple
 shrink-only ratchet test), bounded archive import, CI jobs for ruff (`E9,F,B`) and full `mypy src`, a golden test of the CLI grammar,
 `validate-all`, `acceptance` with a baseline, located parse failures and stale enabled mods in `scan` and the GUI Diagnostics tab,
 `calibration resolve | approve | propose`, the Save Workshop overage preview and GUI "Write edited copy" (default-off setting),
-`check-mod`, and a synthetic SPW round-trip test. Not yet done: runs of these on the real install, the one live capacity check
+`check-mod`, and a synthetic SPW round-trip test. Run on the real install since: `acceptance`, `calibration resolve`, `check-mod` and the
+SPW round trip (see `ROADMAP.md`). Not yet done: a recorded `validate-all` run there, the one live capacity check
 (whether a load recomputes an edited capacity figure), S6 (shipping the Workshop flag on), and game-load acceptance of an edited
 copy. Test counts and dates in the older entries below are historical; the current count comes from running the suite.
 
@@ -60,7 +61,7 @@ Existing `svg` / `svg-gui` command aliases and the internal Python package
 namespace remain for local workflow compatibility; GUI preferences migrate
 from the former namespace.
 
-**Authoritative latest verification:** 2026-08-23 — **342 tests passed, 1
+**Verification of the day:** 2026-08-23 — **342 tests passed, 1
 optional local benchmark skipped** with `.venv\\Scripts\\python.exe -m unittest
 discover -s tests -v`. This includes the Complex Hull Acceptance Matrix and
 batch-audit checks, which use the repository's `unittest` discovery convention.
@@ -334,8 +335,8 @@ optional local benchmark skipped.**
 local benchmark skipped** with `uv run --no-project --with-editable . python
 -m unittest discover -s tests -q`.
 
-Historical verification totals below are retained as work-log context only;
-the full suite above is authoritative.
+All verification totals in this file are kept as work-log context only; the
+current count comes from running the suite.
 
 **Current implementation note (2026-08-23):** knowledge-pack progression
 tiers, officer guidance, and retrofit-template references are now consumed as
@@ -2319,7 +2320,7 @@ Control-Suitability Signals, immediately above -- 27 tests added in
 `tests/test_control_suitability.py`). Phase 35's GUI modularization above
 changed no test count.)
 
-See `docs/ROADMAP.md` for the detailed, traceable record of the 2026-08-22
+`docs/ROADMAP.md` (removed 2026-08-28, still in git history) held the detailed record of the 2026-08-22
 gap-closing pass referenced in several rows below (Tier numbers refer to
 that document).
 

@@ -1435,7 +1435,7 @@ The application must:
 34. COMMAND-LINE INTERFACE: INITIAL DESIGN
 ======================================================================
 
-Possible commands:
+Possible commands (the first idea; `voidsmith --help` lists the real ones):
 
     svg scan
     svg list-hulls

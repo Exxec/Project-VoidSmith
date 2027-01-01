@@ -1,4 +1,4 @@
-# Save Workshop implementation plan (S0–S3 implemented; over-capacity writing refused)
+# Save Workshop implementation plan (S0–S4 implemented; over-capacity writing refused)
 
 Companion to [SAVE_WORKSHOP_DESIGN.md](SAVE_WORKSHOP_DESIGN.md). Nothing here is authorized to ship until the
 parser gate in [CAMPAIGN_SAVE_PARSER_GATE.md](CAMPAIGN_SAVE_PARSER_GATE.md) is met; the slices below are ordered so
@@ -27,19 +27,18 @@ A new subpackage `campaign/` beside `analysis/`, `validation/` and `output/`. It
 | `campaign/edit_checks.py` | The only place edit rules live: whole non-negative quantities, a known commodity id (from the scanned core and enabled mods), capacity handling, and tier gating. Returns an outcome and a reason per change. |
 | `campaign/writer.py` | Copies the save folder to a new directory below `output_dir`, patches only the planned byte spans in the copy (no re-serialisation, so the diff is exactly the edit), and refuses if the target exists. |
 | `campaign/verify.py` | Hashes the original before and after, re-reads the copy, and proves that only the planned spans differ. Returns a `VerificationReport`; any surprise fails the write and removes the copy. |
-| `campaign/fixtures.py` (tests only) | Builds neutral synthetic saves. No real save enters the repository. |
+| `synthetic_save` in `tests/test_campaign_edit_plan.py` (tests only) | Builds neutral synthetic saves. No real save enters the repository. |
 
 Surgical byte patching is the central choice: re-serialising a whole save would risk changing things the tool does
 not understand. The cost is that every locator must be exact, which is why unrecognised paths are refused.
 
 ## Service boundary
 
-- `api.py`: `run_save_inspect(save_dir)`, `run_save_edit_plan(save_dir, requests, registry)`,
+- `api.py`: `run_save_inspect(save_dir)`, `run_save_edit_plan(save_dir, requests, catalog)`,
   `run_save_edit_write(plan, output_dir)`, `run_save_verify_copy(plan, copy_dir)`. Dataclass results with explicit payload helpers, as elsewhere.
-- CLI (`cli/main.py`, thin): `voidsmith save inspect`, `voidsmith save plan`, `voidsmith save write`. `write` prints
-  the verification report and the not-loaded-in-game notice.
-- Opt-in: a default-off, session-only checkbox in Settings / Export (a GUI control, not an `AppConfig` field). Source builds
-  only. The output location is the existing `output_dir`, under `save_workshop/`.
+- CLI (`cli/main.py`, thin): `voidsmith save inspect`, `voidsmith save plan`, `voidsmith save write`, `voidsmith save verify-ingame`.
+  `write` prints the verification report and the not-loaded-in-game notice; `verify-ingame` compares a loaded copy with a probe log.
+- Opt-in: a default-off, session-only checkbox in Settings / Export (a GUI control, not an `AppConfig` field). The output location is the existing `output_dir`, under `save_workshop/`.
 - `run_campaign_save_discovery` stays as it is: the user picks a directory, the discovery lists entries, and the user
   picks one save from it. The tool never guesses a saves location.
 
@@ -62,7 +61,7 @@ user-selected save folder (read-only)
 | Cargo commodity (supplies, fuel, crew, marines, heavy machinery) | non-negative whole number; the commodity id must exist in the scanned data; a missing stack is created only if the locator can prove the stack's exact shape, otherwise `REFUSED` |
 | Capacity | read from the save when the figure is present; a quantity at or below it is `ACCEPTED` (cargo space, fuel, crew plus marines), above it or unprovable returns `NOT_DETERMINABLE` and is never written; the saved figure is not runtime-verified |
 
-Effects of an overage on fleet speed or upkeep are never computed or displayed (they are `UNKNOWN`).
+The recorded effects of an overage on speed and supplies (RC8-34, RC8-35) are shown, never written; every other effect is `UNKNOWN`.
 
 ## GUI design
 

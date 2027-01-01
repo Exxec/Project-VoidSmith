@@ -25,12 +25,12 @@ The build intentionally collects only the Qt modules imported by the app, not
 the full PySide6 distribution.
 
 The result is a directory, ZIP, checksum, and manifest named after the
-release version, for example:
+release version:
 
 ```text
-dist\VoidSmith-0.1.0-win-x64\
-dist\VoidSmith-0.1.0-win-x64.zip
-dist\VoidSmith-0.1.0-win-x64.zip.sha256
+dist\VoidSmith-<version>-win-x64\
+dist\VoidSmith-<version>-win-x64.zip
+dist\VoidSmith-<version>-win-x64.zip.sha256
 ```
 
 Extract the ZIP and run `VoidSmith.exe` in place. It bundles the generator,
@@ -44,7 +44,7 @@ the application reads that source data without modifying it.
 The executable includes a non-interactive, self-closing startup check:
 
 ```powershell
-.\dist\VoidSmith-0.1.0-win-x64\VoidSmith.exe --smoke-test
+.\dist\VoidSmith-<version>-win-x64\VoidSmith.exe --smoke-test
 ```
 
 Or run the release-verification helper, which also prints a SHA-256 digest:
@@ -61,7 +61,7 @@ installers, and hosted update channels remain deliberately out of scope.
 The repository test remains the deterministic source-level check:
 
 ```powershell
-uv run python tools/gui_smoke_test.py
+uv run --extra gui python tools/gui_smoke_test.py
 ```
 
 ## Linux x64 portable archive

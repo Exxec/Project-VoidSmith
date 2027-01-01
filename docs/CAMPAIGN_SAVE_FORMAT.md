@@ -17,7 +17,8 @@ The XML uses aliased objects and `z` object identifiers with `ref` references.
 These observations do not establish editable resource semantics. Unknown
 elements and attributes are structurally parsed and otherwise ignored. Credits,
 cargo, story points, enabled mods, and capacities remain `UNAVAILABLE`.
-Capacity-overage consequences remain `UNKNOWN`.
+What a capacity overage costs is not read from a save; it is recorded as
+BridgeForge rows RC8-34 and RC8-35.
 
 The independently supplied AC8 research handles GVAS/Unreal property tags,
 not Starsector XML. Its byte-for-byte round-trip verification practice informs
@@ -75,8 +76,8 @@ metadata-only. Broader semantics require their own documented evidence and tests
 S0 and S1 are implemented for this single observed profile. S2 is separately implemented and qualified in `CAMPAIGN_SAVE_RESOURCES.md`; basic inspection keeps its original descriptor-only schema. S3 (2026-10-06) adds a verified new-copy writer for changes within the saved capacity, `voidsmith save write`; see `CAMPAIGN_SAVE_RESOURCES.md`. The Save Workshop's GUI "Write edited copy" (2026-10-18) sits behind a default-off setting; no default-on flag exists.
 The existing BridgeForge format survey was reviewed as a structural cross-check; its statistical cargo observations do not prove stored types or runtime effects. No code was imported.
 
-S5 still requires controlled throwaway-campaign observations, which cannot be
-substituted with static inspection. Original saves and game folders remain read-only.
+S5 still needs one load of a throwaway save (does a load recompute an edited
+capacity?); static inspection cannot replace it. Original saves and game folders remain read-only.
 
 
 ## Validation checkpoint — 2026-10-06
