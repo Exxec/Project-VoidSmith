@@ -341,8 +341,8 @@ entry, so their `range_coherence` and `role_match` output is completely
 unaffected.
 
 `baseline_0.10` adds `vent_hullmod_adjustment_enabled = 1.0`, an opt-in gate
-flag (present only in this heuristic set; the shipped default `heuristic_set`
-stays `baseline_0.7`, so a caller must explicitly request `baseline_0.10` to
+flag (present from this heuristic set on; the shipped default `heuristic_set`
+stays `baseline_0.7`, so a caller must explicitly request `baseline_0.10` or later to
 get this behavior). When present, `generation/vent_cap.py::
 allocate_vents_and_capacitors` sources the candidate hull's
 `flux_dissipation`/`shield_upkeep` from `analysis/flux_stats.py::
@@ -380,7 +380,6 @@ inputs and must not be emulated with name/source-mod guesses.
 
 ```text
 capability_gap.dimension_weight.<dimension>
-capability_gap.minimum_confidence
 capability_gap.minimum_confidence
 role_distortion.doctrine_distance_weight
 retrofit_disruption.locked_component_penalty

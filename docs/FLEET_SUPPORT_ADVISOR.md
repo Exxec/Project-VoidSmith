@@ -25,9 +25,8 @@ a combat outcome. Candidate scoring combines declared support-need coverage,
 doctrine cohesion, access affinity, and only static speed/position/tempo
 friction.
 
-Range matching, sensor profile, strategic burn, fleet deployment cost,
-formation conflict, phase behavior, and fleet-wide logistics are explicitly
-unknown rather than scored. `FleetCompatibilityProfile` and `FleetFriction`
+Fleet deployment cost, formation conflict, phase behavior in play, and
+fleet-wide logistics are explicitly unknown rather than scored. `FleetCompatibilityProfile` and `FleetFriction`
 preserve those unavailable fields and notes for the presentation layer.
 When both sides have resolved existing-variant weapons, range cohesion is
 reported from their mean mounted range; it is evidence about observed fits,
@@ -35,8 +34,9 @@ not a prediction of a future candidate build.
 Static base `max_burn` is separately reported as a cohesion/friction signal
 when every needed hull exposes it. This is not a claim about hullmod-modified
 or campaign-specific fleet burn behavior.
-Consequently, the `STEALTH` focus currently returns no fabricated support need
-until normalized sensor or phase-signature evidence exists.
+Static sensor profiles are compared when both sides have one. The `STEALTH`
+focus still returns no support need, because stealth is not yet a normalized
+per-hull capability.
 
 ## Access and explanations
 
@@ -97,9 +97,8 @@ logistics fit profile; VoidSmith will not substitute an unrelated combat role.
 
 ## Roadmap relationship
 
-Fleet Support remains a per-addition advisor. Its next dependency is the
-Scenario / Mission Advisor's portable scenario request and explicit
-scenario-fit handoff; neither permits whole-fleet quantity/replacement
+Fleet Support remains a per-addition advisor. The Scenario / Mission Advisor's
+portable scenario request and explicit scenario-fit handoff are built; neither permits whole-fleet quantity/replacement
 selection. Read the root [`ROADMAP.md`](../ROADMAP.md) for the current ordered
 plan and its read-only campaign-save/DP/officer boundaries.
 

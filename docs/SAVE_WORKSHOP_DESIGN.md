@@ -1,7 +1,7 @@
 # Save Workshop design (decision-gated)
 
 Status: **design approved 2026-10-06; S0–S4 implemented by owner request: read-only inspection, edit planning, a verified new-copy writer for changes within the saved capacity, and (2026-10-18) a GUI "Write edited copy" button behind a default-off setting.** Over-capacity writing and release readiness (S6, the owner's flag decision) remain unbuilt.
-The source implementation now includes S0/S1 read-only inspection under `CAMPAIGN_SAVE_FORMAT.md`. Qualified resource locators, pure planning and the S3 writer are documented in `CAMPAIGN_SAVE_RESOURCES.md`. S4 provides a default-off GUI workspace that inspects, plans and writes verified copies, and `save plan` and the GUI plan view show the recorded overage consequences (RC8-34, RC8-35) without ever enabling an over-capacity write; existing distributed binaries are unchanged.
+The source implementation now includes S0/S1 read-only inspection under `CAMPAIGN_SAVE_FORMAT.md`. Qualified resource locators, pure planning and the S3 writer are documented in `CAMPAIGN_SAVE_RESOURCES.md`. S4 provides a default-off GUI workspace that inspects, plans and writes verified copies, and `save plan` and the GUI plan view show the recorded overage consequences (RC8-34, RC8-35) without ever enabling an over-capacity write. Packaged builds have all of this since 0.2.0.
 
 ## Purpose
 
@@ -32,7 +32,7 @@ not repair; it edits a healthy save. They share no runtime code dependency.
 
 Anything the tool does not recognise is refused, not guessed.
 
-## Capacity overages are UNKNOWN
+## Capacity overages are shown, never written
 
 Carrying more than a fleet's capacity slows the fleet and raises the supplies consumed per day. Since 2026-10-12 the two effects
 are recorded in BridgeForge's `docs/RC8_BEHAVIOUR.md` (RC8-34: 0.1 supplies per day per unit over, capped at 50 per resource;
@@ -56,7 +56,7 @@ Rules:
 `docs/CAMPAIGN_SAVE_PARSER_GATE.md` lists six inputs before any content parsing. For the Workshop:
 
 1. **Format description:** to be written from the saves the user supplies, with version boundaries and the
-   failure behavior for malformed or newer saves. S0 is documented in `CAMPAIGN_SAVE_FORMAT.md` for one observed version; S2 resource locators and stored types are qualified in `CAMPAIGN_SAVE_RESOURCES.md`; capacity effects remain UNKNOWN.
+   failure behavior for malformed or newer saves. S0 is documented in `CAMPAIGN_SAVE_FORMAT.md` for one observed version; S2 resource locators and stored types are qualified in `CAMPAIGN_SAVE_RESOURCES.md`; capacity effects are recorded (RC8-34 to RC8-36).
 2. **Normalized campaign schema:** separate from the hull schema; separates parsed facts from runtime-only state.
 3. **Source-safety plan:** parser output, errors and every edited copy are written only below the configured
    output directory; the original save is opened read-only.

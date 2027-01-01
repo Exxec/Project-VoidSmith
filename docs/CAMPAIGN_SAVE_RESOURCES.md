@@ -21,8 +21,8 @@ registration in `CampaignGameManager`, field declarations, and saved structure:
 | RC8-STORY | CharacterStats storyPoints aliases to `sp` | signed int32 |
 
 These are storage facts, not proof of game-load acceptance or current runtime
-capacity. The saved figures may be stale. Capacity-overage speed and upkeep
-effects remain UNKNOWN; no consequence is calculated or displayed.
+capacity. The saved figures may be stale. The recorded speed and supply cost of
+an overage is shown (see Overage preview below); every other effect is UNKNOWN.
 
 ## Exact location and ambiguity
 
@@ -152,12 +152,12 @@ The write gate is `OPEN_WITHIN_CAPACITY` (owner decision 2026-10-06; it was
   Game acceptance remains untested; S5 and S6 are separate. S4's GUI write
   controls are built (2026-10-18) behind the default-off Workshop setting.
 
-Existing packaged binaries are unchanged.
+Packaged builds have this since 0.2.0.
 
 
 ## S4 GUI workspace and validation checkpoint
 
-In source builds, Settings / Export exposes **Enable Save Workshop (inspect,
+Settings / Export exposes **Enable Save Workshop (inspect,
 plan, write verified copies)**, off by default and scoped to the current session. This adds a
 separate top-level workspace. The user explicitly selects one save folder;
 no path is guessed or scanned automatically. Overview shows only backend
@@ -189,6 +189,5 @@ The GUI worker smoke test suppresses inherited auto-scan timers while pumping
 the shared test event loop, so earlier GUI tests cannot open an unrelated modal
 scan dialog. The final full-suite run passes with that isolation. This changes
 test setup only; application auto-scan behavior remains covered by its existing
-tests. `git diff --check` passes. S3 remains genuinely blocked on the requested
-controlled-capacity evidence record; no approval or empirical result is inferred
-from elapsed time or from a successful read/plan.
+tests. `git diff --check` passes. At this checkpoint S3 was still blocked; it was
+built later (see S3 above).

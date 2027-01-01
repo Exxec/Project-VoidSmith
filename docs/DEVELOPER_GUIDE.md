@@ -121,8 +121,10 @@ unknown behavior is preserved honestly.
 `api.py` is the service boundary used by the CLI and GUI. Keep CLI orchestration
 thin and serialize dataclasses through explicit API/result payload helpers where
 caches need round trips. CLI commands are implemented in `cli/main.py`, with
-`validate-all`, `acceptance` and `check-mod` in `cli/automation_commands.py` and
-`calibration` in `cli/calibration_commands.py`; run `voidsmith --help` and
+`validate-all`, `acceptance`, `check-mod` and `vanilla-diff` in `cli/automation_commands.py`,
+`calibration` in `cli/calibration_commands.py`, `balance-propose` in `cli/balance_commands.py`,
+`balance-review` in `cli/balance_review_commands.py`, and `gene-variants` and `carrier-check` in
+`cli/gene_commands.py`; run `voidsmith --help` and
 per-command `--help` before documenting or changing options (a grammar change
 also changes `tests/cli_golden.json`, see below).
 
@@ -168,12 +170,18 @@ Built from `docs/AUTOMATION_PLAN.md` (V0 to V4); `ROADMAP.md` records limits and
   (`analysis/stale_enabled_mods.py`: deterministic closest-folder hint, never edits `enabled_mods.json`) to the scan report. Both
   CLI and GUI render them through `api.scan_diagnostic_lines`; the GUI shows them in the read-only **Data / Analysis > Diagnostics**
   tab. Keep any new rendering in `api.py`, not in the GUI.
-- **`calibration resolve | approve | propose`** (`cli/calibration_commands.py`, `analysis/calibration_review.py`,
+- **`calibration resolve | triage | alias add | approve | propose`** (`cli/calibration_commands.py`, `analysis/calibration_review.py`,
   `analysis/calibration_propose.py`): every sheet path must be under the generated folder (calibration data names real entities and
-  is never tracked). `resolve` writes a new sheet with `equipment_ok`, `legality`, `ready_for_review`; `approve` needs
+  is never tracked). `resolve` writes a new sheet with `equipment_ok`, `legality`, `ready_for_review`; `triage` groups the rows that are not
+  ready by reason; `alias add` records a name's id for the next `resolve`; `approve` needs
   `--reviewer`, accepts only ready rows and appends to an `.approvals.jsonl` log; `propose` measures registered heuristic sets
   against APPROVED rows only and writes an unregistered candidate stub. Nothing here registers or tunes a heuristic set
   (`AGENTS.md` section 8).
+- **`balance-propose`, `balance-review`** (`analysis/balance_fit.py`, `analysis/balance_scenario.py`, `analysis/balance_review.py`):
+  learn from battles BridgeForge played and keep what a person decided; no mod is changed.
+- **`gene-variants`, `carrier-check`** (`core/gene_manifest.py`, `generation/gene_variants.py`, `generation/gene_refine.py`,
+  `generation/carrier_fleet.py`): read BridgeForge's `gene.json`, whose contract hash is pinned in
+  `bridgeforge-pins/gene-contract.sha256`; the host mod is never written.
 - **Save Workshop** (`campaign/`, `gui/save_workshop.py`): `campaign/overage.py` builds `EditPlan.overage_preview` from the recorded
   rows RC8-34 and RC8-35 (cost per unit over, cap, worst ratio and burn formula; RC8-36 is cited for the saved figures). It is
   presentation only: it never changes an outcome, and an over-capacity change stays `NOT_DETERMINABLE` and unwritten. The GUI

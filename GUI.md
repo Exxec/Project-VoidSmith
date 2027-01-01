@@ -192,9 +192,11 @@ Each slot anchor should know:
 - built-in status
 - selected weapon if any
 
-Hovering or clicking a slot must synchronize with its matching callout and List View row.
-
 ### 6.4 Callout / Leader Lines
+
+Sections 6.4, 6.5 and 7 describe the first design. Callouts, leader lines and the List View were built and then removed on
+purpose (section 41): a slot is chosen by clicking its box on the canvas.
+
 Each visible slot should have a callout containing:
 - slot ID/readable name
 - slot size
@@ -216,7 +218,7 @@ Support:
 - automatic packing
 - temporary focus mode for selected slots
 
-## 7. Callout View and List View
+## 7. Callout View and List View (removed, see 6.4)
 
 Provide both:
 1. **Callout View**
@@ -404,8 +406,8 @@ pixel-perfect combat placement.
 
 Show one of:
 - LEGAL
-- LEGAL
-- INLEGAL
+- ILLEGAL
+- NOT_DETERMINABLE
 
 Avoid relying on color alone.
 
@@ -850,6 +852,8 @@ These must not block the initial GUI.
 
 ## 45. Initial GUI Definition of Done
 
+This is the checklist as first written; its boxes were never ticked. The GUI has shipped since, without callouts and List View.
+
 - [ ] PySide6 application launches reliably.
 - [ ] Starsector installation can be selected.
 - [ ] parsed hulls can be browsed.
@@ -888,7 +892,7 @@ Display enlarged ship
 Show weapon-slot anchors
     |
     v
-Connect slots to callout selectors
+Click a slot to choose its weapon
     |
     v
 Filter weapons by legality + faction mode + hidden status
@@ -910,7 +914,7 @@ The fitting canvas should feel like an interactive technical diagram rather than
 
 **One fitting state. One backend rules engine. Multiple GUI presentations.**
 
-Callout View, List View, Beginner, Guided, and Advanced modes should all operate on the same data and the same validated build state.
+The canvas and the Beginner, Guided, and Advanced modes should all operate on the same data and the same validated build state.
 
 
 ## 47. Data Contract Dependencies
@@ -1275,7 +1279,7 @@ mission. The UI must render the backend assessment and its stated limits; it
 must not calculate scenario readiness or candidate ranking locally.
 
 
-## 63. Save Workshop source preview and verified copy writer
+## 68. Save Workshop preview and verified copy writer
 
 Settings / Export exposes a default-off, session-only checkbox, **Enable Save Workshop (inspect, plan, write verified copies)**.
 Enabling it adds a distinct top-level workspace, with explicit save-directory

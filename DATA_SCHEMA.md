@@ -725,8 +725,9 @@ canonical context hash containing the cache schema version plus caller-supplied
 source-manifest, heuristic, adapter, override, and pack context. A lookup with
 any changed context is a miss. `ChangeImpactReport` exact targets may delete
 matching entries; conservative/unknown impacts never claim an exact deletion.
-The cache does not currently own automatic recomputation or result reuse until
-each consumer declares its complete dependency context.
+The cache never recomputes by itself. Result reuse is per consumer, and only for
+one that declares its complete dependency context; gap recommendations and
+candidate generation do.
 
 ---
 
@@ -1472,6 +1473,7 @@ distinction from the unrelated `ScenarioObjective` in section 21B.
 FleetSelection
     hull_id
     count                         # player-declared selected instances; never a recommendation quantity
+    variant_id                    # optional selected variant
 
 PlayerFleetProfile
     selections[]                  # locked selections
@@ -1606,4 +1608,4 @@ FleetSupportCategoryShortlist
 
 ## 43. Save resource inspection and edit planning
 
-`campaign-resources-v1` records version-qualified resources (target, raw numeric value, typed byte locator, saved stack maximum and unit figure), optional saved capacities, source hashes, explicit unmodeled cargo state and evidence notes. `campaign-edit-plan-v1` records typed requests and immutable planned changes (old/new values, exact replacement, locator, ACCEPTED/REFUSED/NOT_DETERMINABLE, reason, explicit capacity opt-in), catalog source hashes, source directory, readiness and separate write-gate status. Readiness never grants write authorization. The plan also carries `overage_preview`, a tuple of display-only entries (empty unless a planned commodity quantity exceeds a saved capacity): per over-capacity dimension (`cargo`, `fuel`, `personnel`) the used and saved figures, the excess, `supplies_per_day` (0.1 per unit, capped at 50 per resource; row RC8-34) and the ratio, plus one `speed` entry with the worst ratio and the burn-level formula (row RC8-35; the base burn is not read from the save). It never changes an outcome, and every other overage effect stays UNKNOWN. Stored capacity remains potentially stale; consequences are UNKNOWN. No resource fact changes fit legality or recommendations. The catalog is independently read from selected installed core/enabled sources, not inferred from existing hull/equipment registry data. Full contract: `docs/CAMPAIGN_SAVE_RESOURCES.md`.
+`campaign-resources-v1` records version-qualified resources (target, raw numeric value, typed byte locator, saved stack maximum and unit figure), optional saved capacities, source hashes, explicit unmodeled cargo state and evidence notes. `campaign-edit-plan-v1` records typed requests and immutable planned changes (old/new values, exact replacement, locator, ACCEPTED/REFUSED/NOT_DETERMINABLE, reason, explicit capacity opt-in), catalog source hashes, source directory, readiness and separate write-gate status. Readiness never grants write authorization. The plan also carries `overage_preview`, a tuple of display-only entries (empty unless a planned commodity quantity exceeds a saved capacity): per over-capacity dimension (`cargo`, `fuel`, `personnel`) the used and saved figures, the excess, `supplies_per_day` (0.1 per unit, capped at 50 per resource; row RC8-34) and the ratio, plus one `speed` entry with the worst ratio and the burn-level formula (row RC8-35; the base burn is not read from the save). It never changes an outcome, and every other overage effect stays UNKNOWN. Stored capacity remains potentially stale. No resource fact changes fit legality or recommendations. The catalog is independently read from selected installed core/enabled sources, not inferred from existing hull/equipment registry data. Full contract: `docs/CAMPAIGN_SAVE_RESOURCES.md`.
