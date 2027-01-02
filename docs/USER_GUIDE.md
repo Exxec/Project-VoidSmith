@@ -255,7 +255,7 @@ Run `voidsmith save inspect "PATH_TO_SELECTED_SAVE_FOLDER"` on a folder you expl
 
 ## Automated checks
 
-`vanilla-diff`, `balance-propose`, `balance-review`, `gene-variants` and `carrier-check` need a source build until 0.3.0 is released.
+`vanilla-diff`, `balance-propose`, `balance-review`, `gene-variants` and `carrier-check` need version 0.3.0 or later.
 
 These commands only read the installation and mods. They write reports below the output folder (and, for `check-mod --output`
 and the calibration commands, to the file or folder you name). None of them edits a game or mod file, and none changes a
