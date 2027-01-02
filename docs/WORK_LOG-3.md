@@ -58,6 +58,8 @@
 - Documents only. `AGENTS.md` and `CLAUDE.md` were not changed. A `validate-all` run on a real install is still not recorded anywhere.
 - README and USER_GUIDE name the version that has the newer commands (0.3.0) instead of "until 0.3.0 is released", so the text stays
   true in the tagged source.
+- 0.3.0 was published (owner, 2027-01-01). Its Linux `.sha256` file named a folder of the build machine, so `sha256sum -c` failed on a good
+  download. That file was replaced on the release (same hash), and the build script now writes the name alone and stops if it does not.
 
 <!-- page-nav:start -->
 > End of the last page.

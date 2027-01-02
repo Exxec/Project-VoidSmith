@@ -116,7 +116,9 @@ for path in sorted(root.rglob("*")):
 PY
 
 tar -C "$project_root/dist" -czf "$archive_path" "$release_name"
-sha256sum "$archive_path" > "$checksum_path"
+# The name alone: a user checks the file in their own folder.
+(cd "$(dirname "$archive_path")" && sha256sum "$(basename "$archive_path")") > "$checksum_path"
+grep -qx "[0-9a-f]\{64\}  $(basename "$archive_path")" "$checksum_path"
 mkdir -p "$smoke_root"
 tar -C "$smoke_root" -xzf "$archive_path"
 QT_QPA_PLATFORM=offscreen "$smoke_root/$release_name/VoidSmith" --smoke-test
