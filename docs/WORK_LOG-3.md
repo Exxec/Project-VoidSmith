@@ -56,6 +56,8 @@
 - Added the commands the lists lacked: `save verify-ingame`, `calibration triage`, `calibration alias add`, and the newer commands and
   tests in DEVELOPER_GUIDE and TEST_PLAN. GUI.md says that callouts and the List View were removed, and has the right legality words.
 - Documents only. `AGENTS.md` and `CLAUDE.md` were not changed. A `validate-all` run on a real install is still not recorded anywhere.
+- README and USER_GUIDE name the version that has the newer commands (0.3.0) instead of "until 0.3.0 is released", so the text stays
+  true in the tagged source.
 
 <!-- page-nav:start -->
 > End of the last page.
